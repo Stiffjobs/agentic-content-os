@@ -1,0 +1,252 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-01-01",
+  "northStar": {
+    "metric": "net_active_paying_users",
+    "baseline": 10,
+    "lastSnapshotDate": "2026-01-01"
+  },
+  "goal": {
+    "windowStart": "2026-01-01",
+    "windowEnd": "2026-01-31",
+    "conversionCutoff": "2026-01-24",
+    "targetNewConversions": 10,
+    "currentNewConversions": 0
+  },
+  "policyConfig": {
+    "exploitRatio": 0.7,
+    "exploreRatio": 0.3,
+    "cooldownDaysOnKill": 30,
+    "fatigueConsecutiveDrops": 2,
+    "ucbExplorationWeight": 1.25,
+    "rewardWeights": {
+      "leading": 1.0,
+      "activation": 3.0,
+      "conversion": 8.0
+    },
+    "bottleneckThresholds": {
+      "zeroActivationWarnPct": 60.0,
+      "freePoolPaidRateWarnPct": 12.0
+    }
+  },
+  "funnelBottlenecks": {
+    "totalUsers": 100,
+    "zeroActivationPct": 50.0,
+    "recommendedEngineAllocation": {
+      "plg_conversion": 0.25,
+      "seo_geo_bofu": 0.25,
+      "social_distribution": 0.35,
+      "retention_lifecycle": 0.15
+    },
+    "flags": []
+  },
+  "arms": {
+    "channels": {
+      "threads_carousel": {
+        "label": "Threads 6-Slide Visual Carousel",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null,
+        "starvedMinImpressions": 300
+      },
+      "threads_text_chain": {
+        "label": "Threads Reader-First Text Chain",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null,
+        "starvedMinImpressions": 300
+      },
+      "ig_reel_dm": {
+        "label": "IG Voiced Reel + Comment-to-DM",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null,
+        "starvedMinImpressions": 150
+      },
+      "bofu_blog_seo": {
+        "label": "BOFU Comparison / Workflow Blog (SEO + GEO)",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null,
+        "starvedMinImpressions": 30
+      }
+    },
+    "personas": {
+      "solo_creator": {
+        "label": "Solo Creator",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      },
+      "small_brand": {
+        "label": "Small Brand / Founder",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      },
+      "agency": {
+        "label": "Agency / Freelancer",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      }
+    },
+    "conversion_triggers": {
+      "multi_channel_workflow": {
+        "label": "Multi-Channel / 2+ Accounts Boundary",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      },
+      "automation_limit": {
+        "label": "Active Automation / Lead-Gen Limit",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      }
+    },
+    "archetypes": {
+      "news_to_workflow": {
+        "label": "Breaking News -> Practitioner Workflow",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      },
+      "copy_paste_recipe": {
+        "label": "Copy-Paste Technical Recipe / Kit",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      },
+      "pricing_math_teardown": {
+        "label": "Transparent Cost / Contrarian Teardown",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      }
+    },
+    "landing_routes": {
+      "/workflow-guide": {
+        "label": "Core Workflow Guide / Free Setup",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      },
+      "/pricing": {
+        "label": "Pricing / Monthly Trial Page",
+        "status": "EXPLORE",
+        "trials": 0,
+        "wins": 0,
+        "iterates": 0,
+        "kills": 0,
+        "starved": 0,
+        "consecutiveDeclines": 0,
+        "rewardSum": 0.0,
+        "cooldownUntil": null
+      }
+    }
+  },
+  "experiments": {
+    "exp_001": {
+      "hypothesisId": "H-001",
+      "specFile": "experiments/exp-001-starter-example.md",
+      "utmCampaign": "exp_001",
+      "mode": "explore",
+      "status": "RUNNING",
+      "startDate": "2026-01-01",
+      "reviewDate": "2026-01-08",
+      "starvedMinImpressions": 300,
+      "arms": {
+        "channels": ["threads_carousel"],
+        "personas": ["solo_creator"],
+        "conversion_triggers": ["multi_channel_workflow"],
+        "archetypes": ["copy_paste_recipe"],
+        "landing_routes": ["/workflow-guide"]
+      },
+      "observed": {
+        "impressions": 0,
+        "utmVisitors": 0,
+        "activations": 0,
+        "conversions": 0
+      }
+    }
+  }
+}

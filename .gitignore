@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+.env.*
+*.log
+*.tmp
+
+# Keep starter examples tracked while ignoring personal local runs
+snapshots/*.json
+reports/*.md
+reports/*.html
+intel/daily/*.md
+drafts/*.md
+drafts/organic/
+drafts/cycle-*/
+!drafts/examples/

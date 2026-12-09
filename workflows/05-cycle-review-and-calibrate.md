@@ -1,0 +1,46 @@
+# Workflow 05: Cycle Experiment Review, Bandit Update & Real-to-Sim Calibration
+
+- **Recommended Cadence:** Weekly or twice-weekly (e.g., Mon & Thu afternoon)
+- **Autonomy:** `L0` grading & calibration · `L1`/`L2` next-cycle staging per `config.json`
+
+---
+
+## Prompt to Give Your Local Agent
+
+```text
+Run Workflow 05 (Cycle Review, Bandit Update & Real-to-Sim Calibration) following AGENTS.md, HYPOTHESES.md, GRAVEYARD.md, and state/arms.json.
+
+Step 1 — Funnel & Attribution Snapshot (Zero PII):
+- Snapshot 7d/30d North-Star metrics, funnel cohort conversion rates, and per-campaign UTM attribution into `snapshots/YYYY-MM-DD.json` (zero emails/IDs).
+- Update `METRICS.md` and `state/arms.json` (`northStar.baseline`, `goal.currentNewConversions`, `funnelBottlenecks`).
+
+Step 2 — Grade All Due Experiments (`policy_engine.py`):
+- For each experiment in `state/arms.json` whose `reviewDate <= today`:
+  - Compare observed results against its pre-registered Decision Rules in `experiments/exp-NNN-*.md`.
+  - Run:
+    ```bash
+    python3 tools/policy_engine.py grade <exp_id> \
+      --verdict <WON|ITERATE|KILLED|INCONCLUSIVE> \
+      --learning "<concise causal takeaway>" \
+      --impressions <N> --clicks <N> --activations <N> --conversions <N>
+    ```
+  - Respect the Small-N Starved Guard (never pass `--force` unless a format/channel is structurally broken).
+  - Verify killed experiments were appended to `GRAVEYARD.md` with a 30-day cooldown.
+- Run `python3 tools/policy_engine.py validate` and `python3 tools/policy_engine.py status`.
+
+Step 3 — Real-to-Sim Creative Simulator Drift Check (`eval_creative.py calibrate`):
+- Run:
+  `python3 tools/eval_creative.py calibrate [--llm-judge] --write`
+- Inspect deterministic and (if enabled) blind LLM judge pairwise accuracy across all `HIT x FLOP` pairs in `state/creative_eval_gold.json`.
+- **If accuracy < 80% (DRIFT DETECTED):**
+  1. Read every misclassified `HIT vs FLOP` pair carefully.
+  2. Diagnose what changed in real audience response (e.g., a previously winning format fatigued, or a new visual/topic pattern broke out).
+  3. Update `config.json` (`scoring` lexicons, `platforms` rules, `llmJudge.empiricalRules`) and/or `tools/eval_creative.py` scoring weights.
+  4. Re-run `python3 tools/eval_creative.py calibrate --write` and unit tests until accuracy returns >= 80%.
+
+Step 4 — Plan Next 70/30 Exploit/Explore Cycle:
+- Update `HYPOTHESES.md` with newly graded verdicts and next ICE-ranked priorities.
+- Allocate 70% of next cycle's slots to Top EXPLOIT arms and 30% to Top EXPLORE arms (excluding any arm in active cooldown).
+- Create a pre-registered spec `experiments/exp-NNN-<slug>.md` (from `experiments/TEMPLATE.md`), register it in `state/arms.json`, and run `python3 tools/policy_engine.py validate` (must exit 0).
+- Write a concise cycle report in `reports/YYYY-MM-DD-cycle-XX.md` summarizing pacing, graded experiments, calibration accuracy, and any true hard blockers requiring human action.
+```
