@@ -40,7 +40,7 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
         return json.load(f)
 
 
-def find_simplified(text: str) -> dict[str, int]:
+def find_simplified(text: str, allowed_phrases: list[str] | None = None) -> dict[str, int]:
     """Return {char: count} for glyphs OpenCC s2tw maps to a different form."""
     try:
         from opencc import OpenCC
@@ -51,16 +51,21 @@ def find_simplified(text: str) -> dict[str, int]:
         ) from exc
 
     converter = OpenCC("s2tw")
+    phrases = [p for p in (allowed_phrases or []) if p]
     flags: dict[str, int] = defaultdict(int)
     for line in text.splitlines():
-        conv = converter.convert(line)
-        if conv == line:
+        masked = line
+        for phrase in phrases:
+            if phrase in masked:
+                masked = masked.replace(phrase, " " * len(phrase))
+        conv = converter.convert(masked)
+        if conv == masked:
             continue
-        sm = difflib.SequenceMatcher(None, line, conv)
+        sm = difflib.SequenceMatcher(None, masked, conv)
         for tag, i1, i2, j1, j2 in sm.get_opcodes():
             if tag == "equal":
                 continue
-            src = line[i1:i2]
+            src = masked[i1:i2]
             dst = conv[j1:j2]
             if len(src) == len(dst):
                 for a, b in zip(src, dst):
@@ -104,7 +109,8 @@ def check_file(path: Path, cfg: dict[str, Any]) -> bool:
     # 1. Optional Traditional Chinese glyph audit
     if lang_cfg.get("strictTraditionalChinese", False):
         tw_ok = lang_cfg.get("twAllowedVariants", {})
-        all_simp = find_simplified(text)
+        tw_phrases = lang_cfg.get("twAllowedPhrases", [])
+        all_simp = find_simplified(text, allowed_phrases=tw_phrases)
         simp = {ch: n for ch, n in all_simp.items() if ch not in tw_ok}
         allowed = {ch: n for ch, n in all_simp.items() if ch in tw_ok}
         if allowed:

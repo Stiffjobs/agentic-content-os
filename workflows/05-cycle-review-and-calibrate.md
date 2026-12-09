@@ -35,10 +35,12 @@ Step 3 — Real-to-Sim Creative Simulator Drift Check (`eval_creative.py calibra
 - **If accuracy < 80% (DRIFT DETECTED):**
   1. Read every misclassified `HIT vs FLOP` pair carefully.
   2. Diagnose what changed in real audience response (e.g., a previously winning format fatigued, or a new visual/topic pattern broke out).
-  3. Update `config.json` (`scoring` lexicons, `platforms` rules, `llmJudge.empiricalRules`) and/or `tools/eval_creative.py` scoring weights.
+  3. **Anti-Overfit Rule:** NEVER hard-code single-post regex hacks just to push calibration above 80%. Only adjust general structural rules in `config.json` / `tools/eval_creative.py`, and remember deterministic text scores cannot see visual cover quality or topic breadth (pair with `--llm-judge` and visual PNG inspection).
   4. Re-run `python3 tools/eval_creative.py calibrate --write` and unit tests until accuracy returns >= 80%.
 
-Step 4 — Plan Next 70/30 Exploit/Explore Cycle:
+Step 4 — Context Hygiene & Plan Next 70/30 Exploit/Explore Cycle:
+- **Archive Old Logs:** Move `HOOK_LAB.md` and `METRICS.md` rows older than 7–14 days into `archive/` so active context stays lean (<60 KB total).
+- Respect `[ATTRIBUTION WARNING]` in `policy_engine.py status`: if downstream activations/conversions are 0 across experiments, prioritize fixing your product/PLG conversion bottleneck before over-optimizing top-of-funnel social copy.
 - Update `HYPOTHESES.md` with newly graded verdicts and next ICE-ranked priorities.
 - Allocate 70% of next cycle's slots to Top EXPLOIT arms and 30% to Top EXPLORE arms (excluding any arm in active cooldown).
 - Create a pre-registered spec `experiments/exp-NNN-<slug>.md` (from `experiments/TEMPLATE.md`), register it in `state/arms.json`, and run `python3 tools/policy_engine.py validate` (must exit 0).

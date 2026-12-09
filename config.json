@@ -42,6 +42,11 @@
       "台": "Taiwan standard variant (平台/後台/帳號)",
       "斗": "Standard measure glyph (漏斗)"
     },
+    "twAllowedPhrases": [
+      "自家私密",
+      "國家私密",
+      "商家私密"
+    ],
     "forbiddenRegionalTerms": [
       "視頻",
       "视频",

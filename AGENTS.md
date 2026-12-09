@@ -41,6 +41,9 @@ Configure which channels belong to each tier in `config.json` (`autonomy`).
    - Prefer `scheduled` mode with a buffer (`>= 1–2h`) over immediate direct publish whenever possible so mistakes can be cancelled before going live.
 5. **Time-Word Integrity Gate:**
    - Never leave relative time anchors (`today`, `yesterday`, `just shipped`, `今天剛上線`, `昨天狂傳`) scheduled `> 24h` in the future. Either fast-track into the `< 24h` Fast Lane or neutralize the wording before scheduling.
+6. **Context Hygiene & Log Archiving (Prevent Rule Bloat):**
+   - Keep active working files (`HOOK_LAB.md`, `METRICS.md`, `AGENTS.md`, `PLAYBOOK.md`) lean and contradiction-free. Archive log rows older than 7–14 days into `archive/` rather than letting active context swell past ~60 KB.
+   - Focus heavy production (custom videos/carousels) on your primary allowlisted account(s) first—do not split high-effort production across 0-follower secondary cold accounts before your main funnel converts.
 
 ---
 
@@ -77,9 +80,11 @@ Avoid letting a single prompt write copy, design visuals, and grade itself witho
 
 ---
 
-## 6. Fast-Lane & Queue Rebalance Protocol
+## 6. Fast-Lane, Breakout Mode & Signal Triage Protocol
 
 - **Hot-Take Fast Lane (`<= 24h`):** When a fresh signal scores `>= 18/20` on the `intel/SOURCES.md` rubric (or your product ships a major release), produce and schedule it within **24 hours**—never append it 5 days behind evergreen backlog.
+- **Breakout Mode (`>= 10,000` Views Harvest Rule):** Whenever any live post crosses `10,000` views (or `10×` your account's median), immediately pause generic backlog creation and shift daily social capacity into harvesting the wave: answer `10–15` high-intent comments on the breakout thread first, and fast-track a direct sequel answering the #1 reader question.
+- **Autonomous Signal Triage (When the User Drops a Digest/Signal):** Immediately audit the live queue, `intel/HISTORY.md`, and `GRAVEYARD.md`, explicitly decide **what to build now**, **what to fold in as supporting proof**, and **what to skip**, and execute all L2-authorized work end-to-end without stopping to ask permission.
 - **Mandatory Queue Rebalance Every Cycle:** After scanning fresh signals AND reading your own latest performance (`HOOK_LAB.md`), actively audit the upcoming scheduled queue:
   - Promote proven high-performing formats and fast-lane signals.
   - Push back evergreen slots to make room.

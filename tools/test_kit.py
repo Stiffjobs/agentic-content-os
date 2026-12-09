@@ -100,6 +100,47 @@ class TestAgenticContentOS(unittest.TestCase):
             policy_engine.check_zero_pii("Contact alice@example.com for details", "test")
         self.assertTrue(eval_creative.check_zero_pii("customer cus_AbCdEfGh1234", "test"))
 
+    def test_policy_engine_does_not_prematurely_fatigue_proven_arm_on_iterate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            state_path = tmp_dir / "arms.json"
+            graveyard_path = tmp_dir / "GRAVEYARD.md"
+            history_path = tmp_dir / "policy_history.jsonl"
+
+            shutil.copy(KIT_ROOT / "state" / "arms.json", state_path)
+            shutil.copy(KIT_ROOT / "GRAVEYARD.md", graveyard_path)
+
+            st = json.loads(state_path.read_text(encoding="utf-8"))
+            st["arms"]["channels"]["threads_carousel"].update({"status": "PROVEN", "wins": 2, "trials": 2, "consecutiveDeclines": 0})
+            state_path.write_text(json.dumps(st), encoding="utf-8")
+
+            # Two ITERATE verdicts without activations should NOT yet mark PROVEN arm FATIGUED (requires >= 3)
+            for _ in range(2):
+                policy_engine.cmd_grade(
+                    exp_id="exp_001",
+                    verdict="ITERATE",
+                    learning="Partial leading signal, refining CTA",
+                    impressions=450,
+                    clicks=5,
+                    activations=0,
+                    conversions=0,
+                    force=False,
+                    state_path=state_path,
+                    graveyard_path=graveyard_path,
+                    history_path=history_path,
+                )
+            st_after = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st_after["arms"]["channels"]["threads_carousel"]["status"], "PROVEN")
+
+    def test_lint_copy_tw_allowed_phrases_masks_false_positives(self) -> None:
+        try:
+            import opencc  # noqa: F401
+        except ImportError:
+            self.skipTest("opencc not installed")
+        phrases = self.cfg["language"]["twAllowedPhrases"]
+        self.assertEqual(lint_copy.find_simplified("自家私密成效", allowed_phrases=phrases), {})
+        self.assertIn("脚", lint_copy.find_simplified("脚本測試", allowed_phrases=phrases))
+
 
 if __name__ == "__main__":
     unittest.main()

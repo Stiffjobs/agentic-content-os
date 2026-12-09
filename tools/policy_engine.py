@@ -106,7 +106,7 @@ def score_arm(arm: dict[str, Any], total_dim_trials: int, ucb_weight: float, as_
         exploit_score *= 0.1
         explore_bonus *= 0.1
     elif fatigued:
-        exploit_score *= 0.65
+        exploit_score *= 0.85
 
     return {
         "exploit": round(exploit_score, 3),
@@ -190,10 +190,21 @@ def cmd_status(state_path: Path, as_of: dt.date | None = None) -> int:
             print(f"  [BOTTLENECK] {flag}")
 
     print("\n--- Arm Rankings (Exploit = Posterior Mean | Explore = UCB) ---")
+    total_downstream = sum(
+        int(exp.get("observed", {}).get("activations", 0)) + int(exp.get("observed", {}).get("conversions", 0))
+        for exp in state.get("experiments", {}).values()
+    )
+    if total_downstream == 0:
+        print(
+            "  [ATTRIBUTION WARNING] 0 attributed activations/conversions across registered experiments -- "
+            "arm rankings reflect leading verdicts only, not revenue attribution yet."
+        )
     for dim, dim_arms in state["arms"].items():
         total_trials = sum(int(a.get("trials", 0)) for a in dim_arms.values())
         scored = [(k, a, score_arm(a, total_trials, ucb_w, as_of_date)) for k, a in dim_arms.items()]
-        top_exploit = sorted(scored, key=lambda x: -x[2]["exploit"])[:2]
+        tested = [s for s in scored if s[2]["trials"] > 0 and not s[2]["inCooldown"]]
+        exploit_pool = tested if tested else scored
+        top_exploit = sorted(exploit_pool, key=lambda x: -x[2]["exploit"])[:2]
         top_explore = sorted([s for s in scored if not s[2]["inCooldown"]], key=lambda x: -x[2]["explore"])[:2]
         print(f"\n[{dim}]")
         print("  Top EXPLOIT: " + ", ".join(f"{k} ({s['exploit']}, {s['status']}, n={s['trials']})" for k, _, s in top_exploit))
@@ -301,9 +312,13 @@ def cmd_grade(
                     arm["status"] = "PROVEN"
             elif effective_verdict == "ITERATE":
                 arm["iterates"] = int(arm.get("iterates", 0)) + 1
-                arm["consecutiveDeclines"] = int(arm.get("consecutiveDeclines", 0)) + 1
-                if arm["consecutiveDeclines"] >= fatigue_limit and arm.get("status") == "PROVEN":
-                    arm["status"] = "FATIGUED"
+                has_downstream = int(obs.get("activations", 0)) > 0 or int(obs.get("conversions", 0)) > 0
+                if has_downstream:
+                    arm["consecutiveDeclines"] = 0
+                else:
+                    arm["consecutiveDeclines"] = int(arm.get("consecutiveDeclines", 0)) + 1
+                    if arm["consecutiveDeclines"] >= max(3, fatigue_limit + 1) and arm.get("status") == "PROVEN":
+                        arm["status"] = "FATIGUED"
             elif effective_verdict == "KILLED":
                 arm["kills"] = int(arm.get("kills", 0)) + 1
                 arm["consecutiveDeclines"] = int(arm.get("consecutiveDeclines", 0)) + 1

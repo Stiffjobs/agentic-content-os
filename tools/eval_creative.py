@@ -720,6 +720,7 @@ def cmd_check(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
         for r in results:
             status = "PASS" if r.passed_hard_gates else "FAIL (HARD GATE)"
             print(f"\n=== {r.candidate_id} [{r.platform} · {r.account}] => {status} · Score {r.total_score}/100 ===")
+            print("  (Note: deterministic score checks copy hygiene/structure only -- verify topic breadth & visual craft separately)")
             print("  Subscores: " + " | ".join(f"{k}={v}" for k, v in r.subscores.items()))
             for f in r.hard_failures:
                 print(f"    [FAIL] {f}")

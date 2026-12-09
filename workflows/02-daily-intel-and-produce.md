@@ -10,9 +10,10 @@
 ```text
 Run Workflow 02 (Daily Intel, Creative Tournament, Production & Queue Rebalance) following AGENTS.md, config.json, PLAYBOOK.md, HOOK_LAB.md, GRAVEYARD.md, and intel/SOURCES.md.
 
-Step 1 — Check Strategy & Own Live Performance First:
-- Run `python3 tools/policy_engine.py status` to read current 70/30 Exploit/Explore rankings and active GRAVEYARD cooldowns.
-- Read the latest 48h rows in `HOOK_LAB.md` and check live scheduled posts (`list_posts`) across allowlisted accounts.
+Step 1 — Check Strategy, Breakout Mode & Own Live Performance First:
+- Run `python3 tools/policy_engine.py status` to read current 70/30 Exploit/Explore rankings, bottleneck flags, and active GRAVEYARD cooldowns.
+- Read the latest 48h rows in `HOOK_LAB.md` and check live scheduled posts (`list_posts`) across active allowlisted accounts (skip any paused/cold secondary accounts).
+- **Breakout Mode Check:** If an owned post just broke out (`>= 10,000` views), prioritize a direct sequel answering its #1 reader question before scanning generic external news.
 
 Step 2 — Multi-Source Signal Gathering & 20-Point Scoring:
 - Gather fresh signals from all active sources in `intel/SOURCES.md` (X, Reddit, live social keywords, and our own latest product PRs/changelog).
