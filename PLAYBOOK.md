@@ -55,11 +55,12 @@ https://<your-domain>/<route>?utm_source=<platform>&utm_medium=organic&utm_campa
 
 ### Text/Feed Channels (Threads / X / LinkedIn) — Reader-First Gate
 1. **Zero Self-Centric Openers:** Cold readers do not know your brand and are not shopping for a pricing table. Never open a root post with *"We just launched..."* or *"Who shouldn't buy [Brand]?"*.
-2. **Standalone Value in Reply 1:** Deliver an actionable checklist, workflow, or diagnosis worth saving even if the reader never buys.
-3. **Link Hygiene:** Keep Root and Reply 1 **100% link-free** (external links in root suppress algorithmic reach on Threads/X). Put any UTM link strictly in the final reply—and intentionally mix in **100% zero-link posts** to build account reach weight.
+2. **Cold-Start Dual-Track (`< 100` Followers):** Polished 6-slide decks alone can get scrolled past like ads on a 0-follower account. Pair flagship carousels with **1–2 daily `<200`-char plain-text operator hot takes** (real numbers, sharp trade-offs, zero links, concrete A/B question close) and enforce opener diversity (never repeat the same opening word in consecutive posts).
+3. **Standalone Value in Reply 1:** Deliver an actionable checklist, workflow, or diagnosis worth saving even if the reader never buys.
+4. **Link Hygiene:** Keep Root and Reply 1 **100% link-free** (external links in root suppress algorithmic reach on Threads/X). Put any UTM link strictly in the final reply—and intentionally mix in **100% zero-link posts** to build account reach weight.
 
 ### Short-Form Video / Reels + Comment-to-DM Funnel
-- **Keep Organic Reels Tight (`<= 60s`):** Voiced, high-contrast, concrete utility or workflow teardown—never silent feature-announcement tours.
+- **Keep Organic Reels Tight (`<= 60s`, HARD CAP `<= 1` Reel/Day/Account):** Voiced, high-contrast, concrete utility or workflow teardown—never silent feature-announcement tours, and never schedule 2 organic Reels on the same day on one account (same-day double-posting cannibalizes reach).
 - **Single-Word DM Keyword:** Pair each video with one unmistakable, typo-proof keyword (`KIT`, `FLOW`, `SCRIPT`) delivering a real freebie in DM Step 1 and a soft trial/resource CTA button in DM Step 2 (keep button DM body under platform character limits, e.g., `<= 640` chars on Meta).
 - **Follow-First Cue:** Remind viewers to follow first so automated DMs avoid Message Requests.
 
@@ -84,6 +85,6 @@ https://<your-domain>/<route>?utm_source=<platform>&utm_medium=organic&utm_campa
 
 ## 6. Community Engagement Patrol Rules
 
-- **Daily Genuine Replies:** Spend daily effort replying to live (`< 72h`) conversations in your target niche—not just broadcasting on your own feed.
+- **Freshness-First & Peer Tone (`>= 50%` `< 2h` Threads):** Prioritize fresh `< 2h` conversations (or active threads with ongoing replies) where the author is still online rather than 12–15h stale posts. Write like a concise peer (`25–55` chars in CJK or 1–2 crisp sentences in EN), avoiding consultant-lecture phrasing and unverified percentage guesses.
 - **Zero-URL L2 Boundary:** Autonomous replies must be concise, conversational, genuinely helpful, and contain **zero URLs and zero sales pitches**. Any reply proposing a link or direct pitch stays **L1 (human approval)**.
 - **Never Blind-Retry:** If a reply API call errors, read existing comments first to confirm it did not already post.

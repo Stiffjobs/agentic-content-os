@@ -24,7 +24,8 @@ Step 2 — Grade All Due Experiments (`policy_engine.py`):
       --learning "<concise causal takeaway>" \
       --impressions <N> --clicks <N> --activations <N> --conversions <N>
     ```
-  - Respect the Small-N Starved Guard (never pass `--force` unless a format/channel is structurally broken).
+  - Respect the Small-N Starved Guard: pass `--zero-engagement` ONLY when an experiment hit `>= earlyWarnMinViews` (default `80`) with literally zero likes/replies/shares/clicks/activations/conversions, and reserve `--force` for structurally broken formats.
+  - Review Circuit Breaker trips in `state/policy_history.jsonl` and ensure `HOOK_LAB.md` Section 0 (`Active Strategy Directives`) stays lean and reflects current cycle winners.
   - Verify killed experiments were appended to `GRAVEYARD.md` with a 30-day cooldown.
 - Run `python3 tools/policy_engine.py validate` and `python3 tools/policy_engine.py status`.
 

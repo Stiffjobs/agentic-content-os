@@ -141,6 +141,102 @@ class TestAgenticContentOS(unittest.TestCase):
         self.assertEqual(lint_copy.find_simplified("自家私密成效", allowed_phrases=phrases), {})
         self.assertIn("脚", lint_copy.find_simplified("脚本測試", allowed_phrases=phrases))
 
+    def test_circuit_breaker_trips_and_resets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            state_path = tmp_dir / "arms.json"
+            history_path = tmp_dir / "policy_history.jsonl"
+            shutil.copy(KIT_ROOT / "state" / "arms.json", state_path)
+
+            # 2 zero-engagement posts should stay ARMED (limit=3)
+            rc = policy_engine.cmd_breaker(
+                zero_engagement_streak=2,
+                zero_growth_days=2,
+                reset=False,
+                reason=None,
+                state_path=state_path,
+                history_path=history_path,
+            )
+            self.assertEqual(rc, 0)
+            st = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st["circuitBreaker"]["status"], "ARMED")
+            self.assertFalse(policy_engine.is_breaker_active(st))
+
+            # 3 consecutive zero-engagement posts MUST TRIP the breaker
+            rc2 = policy_engine.cmd_breaker(
+                zero_engagement_streak=3,
+                zero_growth_days=2,
+                reset=False,
+                reason=None,
+                state_path=state_path,
+                history_path=history_path,
+            )
+            self.assertEqual(rc2, 0)
+            st2 = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st2["circuitBreaker"]["status"], "TRIPPED")
+            self.assertTrue(policy_engine.is_breaker_active(st2))
+            self.assertIsNotNone(st2["circuitBreaker"]["resumeHeavyAfter"])
+
+            # Reset restores ARMED
+            rc3 = policy_engine.cmd_breaker(
+                zero_engagement_streak=None,
+                zero_growth_days=None,
+                reset=True,
+                reason="Lightweight probe earned 4 replies and 1 DM",
+                state_path=state_path,
+                history_path=history_path,
+            )
+            self.assertEqual(rc3, 0)
+            st3 = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st3["circuitBreaker"]["status"], "ARMED")
+            self.assertFalse(policy_engine.is_breaker_active(st3))
+
+    def test_zero_engagement_early_kill_bypasses_small_n_above_early_warn_floor(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            state_path = tmp_dir / "arms.json"
+            graveyard_path = tmp_dir / "GRAVEYARD.md"
+            history_path = tmp_dir / "policy_history.jsonl"
+            shutil.copy(KIT_ROOT / "state" / "arms.json", state_path)
+            shutil.copy(KIT_ROOT / "GRAVEYARD.md", graveyard_path)
+
+            # 40 views (< earlyWarnMinViews=80) STILL protected even with --zero-engagement
+            policy_engine.cmd_grade(
+                exp_id="exp_001",
+                verdict="KILLED",
+                learning="Tiny 40v sample",
+                impressions=40,
+                clicks=0,
+                activations=0,
+                conversions=0,
+                force=False,
+                zero_engagement=True,
+                state_path=state_path,
+                graveyard_path=graveyard_path,
+                history_path=history_path,
+            )
+            st_tiny = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st_tiny["experiments"]["exp_001"]["verdict"], "INCONCLUSIVE")
+
+            # 100 views (>= earlyWarnMinViews=80, < starvedMinImpressions=300) with zero engagement MUST allow KILLED
+            policy_engine.cmd_grade(
+                exp_id="exp_001",
+                verdict="KILLED",
+                learning="100 views with zero likes/comments/shares/DM (off-ICP topic)",
+                impressions=100,
+                clicks=0,
+                activations=0,
+                conversions=0,
+                force=False,
+                zero_engagement=True,
+                state_path=state_path,
+                graveyard_path=graveyard_path,
+                history_path=history_path,
+            )
+            st_killed = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st_killed["experiments"]["exp_001"]["verdict"], "KILLED")
+            self.assertEqual(st_killed["arms"]["channels"]["threads_carousel"]["status"], "GRAVEYARD")
+
 
 if __name__ == "__main__":
     unittest.main()

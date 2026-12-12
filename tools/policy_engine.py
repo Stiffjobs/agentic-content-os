@@ -4,16 +4,23 @@
 Commands:
     python3 tools/policy_engine.py validate
     python3 tools/policy_engine.py status
+    python3 tools/policy_engine.py breaker --zero-engagement-streak N --zero-growth-days M [--reason "..."]
+    python3 tools/policy_engine.py breaker --reset [--reason "..."]
     python3 tools/policy_engine.py grade <exp_id> --verdict <WON|ITERATE|KILLED|INCONCLUSIVE> \\
         --learning "<concise takeaway>" [--impressions N] [--clicks N] [--activations N] \\
-        [--conversions N] [--force]
+        [--conversions N] [--zero-engagement] [--force]
 
 Design goals:
   1. Zero PII: refuses to write emails or customer IDs into state files.
-  2. Small-N Starved Guard: prevents killing under-exposed experiments below threshold.
-  3. Explore / Exploit (70/30): ranks arms across all configured dimensions using
+  2. Small-N Starved Guard + Zero-Engagement Override: prevents killing genuinely
+     under-exposed tests, while allowing early kills once impressions >= earlyWarnMinViews
+     with literally zero engagement (--zero-engagement).
+  3. Circuit Breaker: automatically pauses heavy production (carousels/videos) for 48h
+     after consecutive zero-engagement flops or zero-growth days, switching into fast
+     lightweight A/B probes until real signal returns.
+  4. Explore / Exploit (70/30): ranks arms across all configured dimensions using
      Beta(1,1) posterior mean (Exploit) + UCB bonus (Explore), honoring fatigue & cooldowns.
-  4. Automatic Graveyard Sync: appends killed experiments to GRAVEYARD.md with cooldown dates.
+  5. Automatic Graveyard Sync: appends killed experiments to GRAVEYARD.md with cooldown dates.
 """
 from __future__ import annotations
 
@@ -157,6 +164,138 @@ def cmd_validate(state_path: Path) -> int:
     return 0
 
 
+def get_breaker_config(state: dict[str, Any]) -> dict[str, int]:
+    raw = state.get("policyConfig", {}).get("circuitBreaker", {})
+    return {
+        "consecutiveZeroEngagementPosts": int(raw.get("consecutiveZeroEngagementPosts", 3)),
+        "zeroGrowthDays": int(raw.get("zeroGrowthDays", 5)),
+        "pauseHeavyProductionHours": int(raw.get("pauseHeavyProductionHours", 48)),
+        "earlyWarnMinViews": int(raw.get("earlyWarnMinViews", 80)),
+    }
+
+
+def is_breaker_active(state: dict[str, Any], now: dt.datetime | None = None) -> bool:
+    cb = state.get("circuitBreaker")
+    if not isinstance(cb, dict) or cb.get("status") != "TRIPPED":
+        return False
+    resume = cb.get("resumeHeavyAfter")
+    if not resume:
+        return True
+    try:
+        ref = now or dt.datetime.now(dt.timezone.utc)
+        resume_dt = dt.datetime.fromisoformat(resume)
+        if resume_dt.tzinfo is None:
+            resume_dt = resume_dt.replace(tzinfo=dt.timezone.utc)
+        if ref.tzinfo is None:
+            ref = ref.replace(tzinfo=dt.timezone.utc)
+        return resume_dt > ref
+    except ValueError:
+        return True
+
+
+def cmd_breaker(
+    zero_engagement_streak: int | None,
+    zero_growth_days: int | None,
+    reset: bool,
+    reason: str | None,
+    state_path: Path,
+    history_path: Path,
+    now: dt.datetime | None = None,
+) -> int:
+    ref = now or dt.datetime.now(dt.timezone.utc)
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=dt.timezone.utc)
+    if reason:
+        check_zero_pii(reason, "circuit breaker reason")
+
+    state = load_state(state_path)
+    cfg = get_breaker_config(state)
+    cb = state.setdefault(
+        "circuitBreaker",
+        {
+            "status": "ARMED",
+            "trippedAt": None,
+            "resumeHeavyAfter": None,
+            "reason": None,
+            "consecutiveZeroEngagement": 0,
+            "consecutiveZeroGrowthDays": 0,
+        },
+    )
+
+    if reset:
+        cb["status"] = "ARMED"
+        cb["trippedAt"] = None
+        cb["resumeHeavyAfter"] = None
+        cb["reason"] = reason or "Reset after lightweight probe earned real engagement"
+        cb["consecutiveZeroEngagement"] = 0
+        cb["consecutiveZeroGrowthDays"] = 0
+        state["updatedAt"] = today_iso(ref.date())
+        save_state(state, state_path)
+        append_history(
+            {
+                "timestamp": ref.isoformat(),
+                "action": "circuit_breaker_reset",
+                "reason": cb["reason"],
+            },
+            history_path=history_path,
+        )
+        print(f"CIRCUIT BREAKER ARMED: {cb['reason']}")
+        return 0
+
+    ze = int(zero_engagement_streak) if zero_engagement_streak is not None else int(cb.get("consecutiveZeroEngagement", 0))
+    zg = int(zero_growth_days) if zero_growth_days is not None else int(cb.get("consecutiveZeroGrowthDays", 0))
+    cb["consecutiveZeroEngagement"] = max(0, ze)
+    cb["consecutiveZeroGrowthDays"] = max(0, zg)
+
+    triggers: list[str] = []
+    if ze >= cfg["consecutiveZeroEngagementPosts"]:
+        triggers.append(f"{ze} consecutive zero-engagement posts (limit={cfg['consecutiveZeroEngagementPosts']})")
+    if zg >= cfg["zeroGrowthDays"]:
+        triggers.append(f"{zg} consecutive zero-growth days (limit={cfg['zeroGrowthDays']})")
+
+    if triggers:
+        pause_hrs = cfg["pauseHeavyProductionHours"]
+        resume_after = (ref + dt.timedelta(hours=pause_hrs)).isoformat(timespec="seconds")
+        trip_reason = reason or "; ".join(triggers)
+        cb["status"] = "TRIPPED"
+        cb["trippedAt"] = ref.isoformat(timespec="seconds")
+        cb["resumeHeavyAfter"] = resume_after
+        cb["reason"] = trip_reason
+        state["updatedAt"] = today_iso(ref.date())
+        save_state(state, state_path)
+        append_history(
+            {
+                "timestamp": ref.isoformat(),
+                "action": "circuit_breaker_tripped",
+                "consecutiveZeroEngagement": ze,
+                "consecutiveZeroGrowthDays": zg,
+                "resumeHeavyAfter": resume_after,
+                "reason": trip_reason,
+            },
+            history_path=history_path,
+        )
+        print(
+            f"[CIRCUIT BREAKER TRIPPED] {trip_reason}. "
+            f"Pause heavy carousels/videos until {resume_after}; switch to lightweight rapid A/B probes."
+        )
+        return 0
+
+    if cb.get("status") == "TRIPPED" and not is_breaker_active(state, now=ref):
+        cb["status"] = "ARMED"
+        cb["trippedAt"] = None
+        cb["resumeHeavyAfter"] = None
+        cb["reason"] = "Pause window elapsed"
+
+    state["updatedAt"] = today_iso(ref.date())
+    save_state(state, state_path)
+    print(
+        f"CIRCUIT BREAKER {cb['status']} "
+        f"(zero_engagement_streak={ze}/{cfg['consecutiveZeroEngagementPosts']}, "
+        f"zero_growth_days={zg}/{cfg['zeroGrowthDays']})"
+    )
+    return 0
+
+
 def cmd_status(state_path: Path, as_of: dt.date | None = None) -> int:
     as_of_date = as_of or dt.date.today()
     state = load_state(state_path)
@@ -165,6 +304,19 @@ def cmd_status(state_path: Path, as_of: dt.date | None = None) -> int:
     ns = state["northStar"]
 
     print(f"=== Agentic Content OS Policy Status ({as_of_date.isoformat()}) ===")
+    cb = state.get("circuitBreaker", {})
+    if is_breaker_active(state):
+        print(
+            f"[CIRCUIT BREAKER TRIPPED] Heavy production PAUSED until {cb.get('resumeHeavyAfter')} "
+            f"-- reason: {cb.get('reason')}. Run lightweight rapid A/B probes only until real signal returns!"
+        )
+    elif isinstance(cb, dict) and cb:
+        bcfg = get_breaker_config(state)
+        print(
+            f"Circuit Breaker: ARMED "
+            f"(zero_engagement_streak={cb.get('consecutiveZeroEngagement', 0)}/{bcfg['consecutiveZeroEngagementPosts']}, "
+            f"zero_growth_days={cb.get('consecutiveZeroGrowthDays', 0)}/{bcfg['zeroGrowthDays']})"
+        )
     print(
         f"North Star ({ns['metric']}): baseline={ns['baseline']} | "
         f"Exploit/Explore: {int(cfg['exploitRatio']*100)}/{int(cfg['exploreRatio']*100)}"
@@ -244,6 +396,7 @@ def cmd_grade(
     graveyard_path: Path,
     history_path: Path,
     as_of: dt.date | None = None,
+    zero_engagement: bool = False,
 ) -> int:
     as_of_date = as_of or dt.date.today()
     date_str = today_iso(as_of_date)
@@ -268,15 +421,27 @@ def cmd_grade(
 
     observed_imp = int(obs.get("impressions", 0))
     starved_min = int(exp.get("starvedMinImpressions", 0))
+    early_warn_min = get_breaker_config(state)["earlyWarnMinViews"]
+    zero_downstream = (
+        int(obs.get("utmVisitors", 0)) == 0
+        and int(obs.get("activations", 0)) == 0
+        and int(obs.get("conversions", 0)) == 0
+    )
+    early_zero_eng_kill = zero_engagement and zero_downstream and observed_imp >= early_warn_min
 
     effective_verdict = verdict
-    if verdict == "KILLED" and observed_imp < starved_min and not force:
+    if verdict == "KILLED" and observed_imp < starved_min and not force and not early_zero_eng_kill:
         print(
             f"SMALL-N GUARD TRIGGERED: {exp_id} has impressions={observed_imp} < "
             f"starvedMinImpressions={starved_min}. Downgrading KILLED -> INCONCLUSIVE "
-            "(pass --force only if structurally broken)."
+            "(pass --zero-engagement if >= earlyWarnMinViews with zero total engagement, or --force if structurally broken)."
         )
         effective_verdict = "INCONCLUSIVE"
+    elif verdict == "KILLED" and observed_imp < starved_min and early_zero_eng_kill:
+        print(
+            f"ZERO-ENGAGEMENT EARLY-KILL OVERRIDE: {exp_id} reached {observed_imp} views "
+            f"(>= {early_warn_min}) with zero total engagement — bypassing Small-N guard."
+        )
 
     cfg = state["policyConfig"]
     rw = cfg["rewardWeights"]
@@ -372,6 +537,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("validate", help="Validate state/arms.json integrity and zero PII")
     sub.add_parser("status", help="Show Exploit/Explore rankings and experiment status")
 
+    p_breaker = sub.add_parser("breaker", help="Check, trip, or reset the heavy-production circuit breaker")
+    p_breaker.add_argument("--zero-engagement-streak", type=int, default=None)
+    p_breaker.add_argument("--zero-growth-days", type=int, default=None)
+    p_breaker.add_argument("--reset", action="store_true")
+    p_breaker.add_argument("--reason", default=None)
+
     p_grade = sub.add_parser("grade", help="Grade an experiment and update arm posteriors")
     p_grade.add_argument("exp_id")
     p_grade.add_argument("--verdict", choices=VALID_VERDICTS, required=True)
@@ -380,6 +551,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_grade.add_argument("--clicks", type=int, default=None)
     p_grade.add_argument("--activations", type=int, default=None)
     p_grade.add_argument("--conversions", "--paid", dest="conversions", type=int, default=None)
+    p_grade.add_argument("--zero-engagement", action="store_true", help="Allow early KILLED override once impressions >= earlyWarnMinViews with zero total engagement")
     p_grade.add_argument("--force", action="store_true")
     return parser
 
@@ -390,6 +562,15 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_validate(args.state)
     if args.command == "status":
         return cmd_status(args.state)
+    if args.command == "breaker":
+        return cmd_breaker(
+            zero_engagement_streak=args.zero_engagement_streak,
+            zero_growth_days=args.zero_growth_days,
+            reset=args.reset,
+            reason=args.reason,
+            state_path=args.state,
+            history_path=args.history,
+        )
     if args.command == "grade":
         return cmd_grade(
             exp_id=args.exp_id,
@@ -400,6 +581,7 @@ def main(argv: list[str] | None = None) -> int:
             activations=args.activations,
             conversions=args.conversions,
             force=args.force,
+            zero_engagement=args.zero_engagement,
             state_path=args.state,
             graveyard_path=args.graveyard,
             history_path=args.history,

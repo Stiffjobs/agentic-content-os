@@ -1,6 +1,19 @@
 # Hook Lab & Viral Dissection Doctrine (`HOOK_LAB.md`)
 
-Tracks opening-hook levers, viral reference dissections, and real 48-hour HIT/FLOP performance so the nightly Analytics Coach and daily Intel engine systematically keep winners and kill flat openers.
+Tracks active nightly strategy directives, opening-hook levers, viral reference dissections, and real 24h/48h HIT/FLOP performance so every isolated workflow session automatically inherits last night's winners, kills, and circuit-breaker state.
+
+---
+
+## 0. Active Strategy Directives (Auto-Updated Nightly — MANDATORY READ BY ALL WORKFLOWS)
+
+> **Circuit Breaker Status:** `ARMED` *(Synced nightly via `python3 tools/policy_engine.py breaker`)*
+> **Last Updated:** *(YYYY-MM-DD — rewritten nightly by `workflows/04-nightly-analytics-coach.md` whenever a 24h early-warning signal fires or a winning pattern breaks out. Workflows `01` and `02` MUST obey this block first.)*
+
+1. **Target-Buyer Wallet Test (Hard Topic Filter):** Reject generic industry/tech gossip that your real buyers do not lose money or sleep over. Every candidate topic must pass: *"Would our primary ICP in `PLAYBOOK.md` actually save money, avoid a loss, or fix a painful workflow from this tonight?"*
+2. **Cold-Start Dual-Track (`< 100` Followers):** On text/feed platforms (Threads/X), do not rely solely on polished 6-slide decks while cold. Pair flagship visual carousels with **1–2 daily `<200`-char plain-text operator hot takes** (zero URL, peer-to-peer math/contrarian truth, concrete reply question) to earn early replies and follows.
+3. **Opener Diversity Guard:** Audit the last 5 rows of Section 3 before drafting—never reuse the exact same opening word/phrase in consecutive posts (cap any single opener template at `<= 2` in any rolling 7 posts).
+4. **Daily Video Frequency Cap (`<= 1` Reel/Day/Account):** Never schedule 2 organic short-form videos on the same account in one calendar day (prevents same-day algorithmic cannibalization).
+5. **24h Early-Warning Auto-Mutation & Circuit Breaker:** If any post hits `>= 80` views with `0` external engagement, or stalls `< 20` views after `12h`, mutate this section tonight—do not wait 48h. If `3` consecutive flagship posts get `0` external engagement or `5` consecutive days show `0` new followers & `0` conversions/DMs, trip `policy_engine.py breaker` and pause heavy production for 48h in favor of rapid lightweight A/B probes.
 
 ---
 

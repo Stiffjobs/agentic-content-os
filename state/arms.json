@@ -27,7 +27,21 @@
     "bottleneckThresholds": {
       "zeroActivationWarnPct": 60.0,
       "freePoolPaidRateWarnPct": 12.0
+    },
+    "circuitBreaker": {
+      "consecutiveZeroEngagementPosts": 3,
+      "zeroGrowthDays": 5,
+      "pauseHeavyProductionHours": 48,
+      "earlyWarnMinViews": 80
     }
+  },
+  "circuitBreaker": {
+    "status": "ARMED",
+    "trippedAt": null,
+    "resumeHeavyAfter": null,
+    "reason": null,
+    "consecutiveZeroEngagement": 0,
+    "consecutiveZeroGrowthDays": 0
   },
   "funnelBottlenecks": {
     "totalUsers": 100,
