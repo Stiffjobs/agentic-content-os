@@ -21,7 +21,9 @@ import argparse
 import difflib
 import json
 import re
+import statistics
 import sys
+import unicodedata
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -33,6 +35,53 @@ URL_RE = re.compile(r"https?://\S+", re.I)
 EMOJI_RE = re.compile(
     r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u2705\u274C\u2714\u2716]"
 )
+INVISIBLE_SPACE_CHARS = frozenset({"\u00a0", "\u202f", "\u2009"})
+STRUCTURAL_AI_TELLS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("ZH_NOT_JUST_MORE", re.compile(r"不僅(?:僅)?是?.{2,24}[，,]\s*(?:更是|還更是)|不只是.{2,24}[，,]\s*更是")),
+    ("EN_NOT_JUST_ITS", re.compile(r"\bit'?s not just .{2,40}, it'?s\b", re.I)),
+    ("EN_VIDEO_PREAMBLE", re.compile(r"\b(?:in (?:this|today'?s) (?:video|reel)|stop scrolling|don'?t scroll)\b", re.I)),
+    ("EN_AI_SLOP_PHRASE", re.compile(r"\b(?:game-changer|delve into|unlock the power|supercharge your|in today'?s fast-paced)\b", re.I)),
+)
+
+
+def find_invisible_chars(text: str) -> dict[str, int]:
+    """Return {codepoint_label: count} for Unicode Cf format chars & hard spaces (NBSP/NNBSP/thin)."""
+    hits: dict[str, int] = defaultdict(int)
+    for ch in text:
+        if unicodedata.category(ch) == "Cf" or ch in INVISIBLE_SPACE_CHARS:
+            name = unicodedata.name(ch, "FORMAT")
+            hits[f"U+{ord(ch):04X} {name}"] += 1
+    return dict(hits)
+
+
+def strip_invisible_chars(text: str) -> str:
+    """Strip Cf format characters and normalize hard spaces to regular spaces."""
+    out: list[str] = []
+    for ch in text:
+        if ch in INVISIBLE_SPACE_CHARS:
+            out.append(" ")
+        elif unicodedata.category(ch) == "Cf":
+            continue
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def find_structural_ai_tells(text: str) -> list[str]:
+    """Detect structural AI writing tells (not-just-X-its-Y, uniform bullets, lone em-dash spam)."""
+    found: list[str] = []
+    for code, pat in STRUCTURAL_AI_TELLS:
+        if pat.search(text):
+            found.append(code)
+    lone_em = len(re.findall(r"(?<!—)—(?!—)", text))
+    if lone_em >= 3:
+        found.append(f"EM_DASH_SPAM({lone_em})")
+    bullets = [len(b.strip()) for b in re.findall(r"(?m)^\s*[-*•]\s+(.+)$", text) if len(b.strip()) >= 18]
+    if len(bullets) >= 3:
+        mean = statistics.mean(bullets)
+        if mean > 0 and (statistics.pstdev(bullets) / mean) < 0.12:
+            found.append("UNIFORM_BULLET_WALL")
+    return found
 
 
 def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
@@ -136,6 +185,22 @@ def check_file(path: Path, cfg: dict[str, Any]) -> bool:
             print(f"  [FAIL] {label}: {hits}")
         else:
             print(f"  [PASS] No {label.lower()}")
+
+    # 2b. Invisible Unicode characters & structural AI tells
+    if lang_cfg.get("checkInvisibleChars", True):
+        inv = find_invisible_chars(text)
+        if inv:
+            ok = False
+            print(f"  [FAIL] Invisible Unicode characters: {inv}")
+        else:
+            print("  [PASS] Zero invisible Unicode characters")
+
+    if lang_cfg.get("checkStructuralAiTells", True):
+        tells = find_structural_ai_tells(text)
+        if tells:
+            print(f"  [WARN] Structural AI tells detected: {tells}")
+        else:
+            print("  [PASS] No structural AI tells")
 
     # 3. Forbidden URLs
     forbidden_urls = brand_cfg.get("forbiddenUrls", [])

@@ -3,20 +3,21 @@
 - Platform: `threads`
 - Account: `official`
 - Format: `carousel` (6 slides, `1080×1350`)
+- Scenario: `teardown` (`proof_number` hook family)
 
 ```threads-root-1
-Stop asking AI to write 5 generic social posts for next week.
+We audited 20 AI-drafted posts in 7 days: replacing vague prompts with a local pre-flight check lifted shares 6x.
 
-We audited 20 AI-drafted posts side by side: replacing vague prompts with a 3-step failure-first brief lifted shares 6x.
+9 out of 10 unverified drafts still died under 50 views because they opened with polite advice or self-centric pitches.
 
-Swipe all 6 slides for the exact local verification checklist.
+Swipe all 6 slides for the exact 3-step local verification checklist.
 ```
 
 ```threads-reply-1
 Here is the exact 3-step loop you can copy today:
 
 1. Pull 3 real user pain quotes from Reddit or support logs instead of guessing topics.
-2. Generate 5 hook variants and filter out buzzwords, soft openers, and self-centric pitches.
+2. Generate 4 hook variants across different hook families and filter out buzzwords, soft openers, and self-centric pitches.
 3. Log 48h views and shares into a gold dataset and re-calibrate your evaluator every week.
 ```
 

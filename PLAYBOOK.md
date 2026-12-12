@@ -40,7 +40,8 @@
 ## 3. Brand Voice & Anti-AI Copy Rules
 
 - **Write Like a Grounded Practitioner, Not a Brochure:** Short sentences, concrete verbs, exact numbers, honest trade-offs (admitting when Free or a competitor is enough builds trust).
-- **Ban AI Clichés & Translation-ese:** Enforced programmatically via `config.json` and `tools/lint_copy.py`.
+- **Context-Matched Hook Diversity (Zero Single-Hook Mode-Collapse):** Route hooks by story scenario per [`HOOK_LAB.md`](./HOOK_LAB.md) (`launch` → `news_shock`/`proof_number`, `myth` → `contrarian_truth`, `teardown` → `proof_number`, `workflow` → `pain_question`, `safety_trap` → `imperative_stop`) and pass `--scenario` to `eval_creative.py`. Never repeat the same opener stem within 3 posts, never chain 3 consecutive posts in the same hook family, and cap `imperative_stop` (`Stop`, `Don't`, `Wait`, `拜託`) at `<= 1` per 3 posts.
+- **Ban AI Clichés, Invisible Chars & Structural Tells:** Enforced programmatically via `config.json` and `tools/lint_copy.py` (blocks invisible Unicode `Cf`/NBSP chars, flags `"not just X, it's Y"` / uniform bullet walls / lone em-dash spam).
 - **90/10 Value-First Split:** Lead 90% with genuinely useful workflows, real teardown numbers, or stealable freebies (checklists, scripts, prompts, templates). Introduce your product naturally in the final 10% (or omit it completely on pure-reach posts).
 
 ---
@@ -57,10 +58,11 @@ https://<your-domain>/<route>?utm_source=<platform>&utm_medium=organic&utm_campa
 1. **Zero Self-Centric Openers:** Cold readers do not know your brand and are not shopping for a pricing table. Never open a root post with *"We just launched..."* or *"Who shouldn't buy [Brand]?"*.
 2. **Cold-Start Dual-Track (`< 100` Followers):** Polished 6-slide decks alone can get scrolled past like ads on a 0-follower account. Pair flagship carousels with **1–2 daily `<200`-char plain-text operator hot takes** (real numbers, sharp trade-offs, zero links, concrete A/B question close) and enforce opener diversity (never repeat the same opening word in consecutive posts).
 3. **Standalone Value in Reply 1:** Deliver an actionable checklist, workflow, or diagnosis worth saving even if the reader never buys.
-4. **Link Hygiene:** Keep Root and Reply 1 **100% link-free** (external links in root suppress algorithmic reach on Threads/X). Put any UTM link strictly in the final reply—and intentionally mix in **100% zero-link posts** to build account reach weight.
+4. **Link Hygiene & Post-Breakout Soft CTA Rule:** Keep Root and Reply 1 **100% link-free** (external links in root suppress algorithmic reach on Threads/X). Keep rising carousels **100% zero-link during their initial `< 24h` surge**; once a breakout post crosses `> 10K` views & `> 24h`, test appending a single natural Reply-3 soft CTA with a dedicated `utm_campaign=breakout_r3_test` answering the top comment friction.
 
 ### Short-Form Video / Reels + Comment-to-DM Funnel
-- **Keep Organic Reels Tight (`<= 60s`, HARD CAP `<= 1` Reel/Day/Account):** Voiced, high-contrast, concrete utility or workflow teardown—never silent feature-announcement tours, and never schedule 2 organic Reels on the same day on one account (same-day double-posting cannibalizes reach).
+- **Keep Organic Reels Tight (`<= 60s`, test `28–45s` cuts; HARD CAP `<= 1` Reel/Day/Account) & Run Pre-TTS Beat Gate:** Voiced, high-contrast, concrete utility or workflow teardown—never silent feature-announcement tours, and never schedule 2 organic Reels on the same day on one account (same-day double-posting cannibalizes reach). Before TTS, pass `python3 tools/eval_creative.py beats <script>` (Beat 1 `<= 3.0s`, no static beat `> 4.0s`, no 3-beat abstract run, echo a Beat-1 keyword in the final line for replay loops).
+- **IG Caption Hygiene (`<= 5` Hashtags, One Ask, Zero Dead Links):** Keep `<= 5` topical hashtags strictly below the feed fold (zero filler tags like `#viral`/`#fyp`/`#reels`), zero unclickable URLs in captions, and **ONE primary ask** (checked by `eval_creative.py check`).
 - **Single-Word DM Keyword:** Pair each video with one unmistakable, typo-proof keyword (`KIT`, `FLOW`, `SCRIPT`) delivering a real freebie in DM Step 1 and a soft trial/resource CTA button in DM Step 2 (keep button DM body under platform character limits, e.g., `<= 640` chars on Meta).
 - **Follow-First Cue:** Remind viewers to follow first so automated DMs avoid Message Requests.
 
@@ -74,7 +76,10 @@ https://<your-domain>/<route>?utm_source=<platform>&utm_medium=organic&utm_campa
 1. **Minimal Hairline Chrome:** One thin top tag + slide index (`01 / 06`). Ban heavy pill clutter and `@handle` watermarks.
 2. **Giant Full-Bleed 2–3 Line Poster Headline:** Ultra-bold (`900`), oversized vivid accent punchline line readable at `200px` thumbnail width (10–18 CJK chars or 6–12 short English words MAX).
 3. **Zero Premature Spoilers:** 1-line concrete promise + **1 high-contrast visual proof anchor** (angled dark UI/terminal/chart/receipt card) — NEVER dump two essay boxes or spoil the answer on Slide 1.
-4. **Anti-Template Craft (Slides 2–6):** Use cohesive editorial art direction and **bespoke per-slide inline SVG diagrams** tailored to the topic instead of repeating identical stacked boxes. Render locally via headless Chrome (`tools/render_carousel.py`) and visually inspect EVERY PNG.
+4. **Anti-Template Craft, Topic-Native Palettes & Optional Image-Model Accents (Slides 2–6):**
+   - **Topic-Native Color Palette:** Match the carousel palette to the subject's signature brand color when breaking down a specific launch/tool instead of forcing one repetitive color theme on every post.
+   - **Hybrid Image-Model + HTML/SVG Compositing (Optional Flexibility):** When a launch or concept benefits from sculptural 3D/glass/isometric artwork, generate 1–2 **zero-text, non-photorealistic studio visual accents** (avoiding photorealistic AI humans to stay C2PA-safe) on an exact matching solid `#hex` background, inspect every generated asset visually, and blend it seamlessly (`radial-gradient` fade / `mix-blend-mode`) inside bespoke `1080×1350` HTML/SVG slides so all typography and diagrams stay razor-sharp vector text.
+   - Render locally via headless Chrome (`tools/render_carousel.py`) and visually inspect EVERY PNG. Keep `@handle` watermarks off Slides 1–5; optionally add a subtle zero-URL bottom footer cue on the final slide so off-platform shares carry brand attribution.
 
 ### Video / Reel Frame-0 & Cover Standard (`1080×1920`, 9:16 Vertical)
 1. **Zero Blank Frame 0 (`opacity: 1` at `f = 0`):** Headline and primary visual proof MUST render at full opacity on exact Frame 0 (use subtle scale slam `1.06 → 1.0`, never delayed fade-ins). Visually inspect both `frame0.png` and `seg0.png`.

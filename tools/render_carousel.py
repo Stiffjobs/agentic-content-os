@@ -16,6 +16,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 
 CHROME_CANDIDATES = [
     os.environ.get("CHROME_BIN", ""),
@@ -60,7 +61,7 @@ def png_dimensions(png_path: pathlib.Path) -> tuple[int, int]:
 
 def render_slide(chrome: str, html_path: pathlib.Path, width: int, height: int) -> pathlib.Path:
     png_path = html_path.with_suffix(".png")
-    cmd = [
+    base_cmd = [
         chrome,
         "--headless=new",
         "--disable-gpu",
@@ -69,16 +70,22 @@ def render_slide(chrome: str, html_path: pathlib.Path, width: int, height: int) 
         "--hide-scrollbars",
         f"--window-size={width},{height}",
         "--force-device-scale-factor=1",
-        f"--screenshot={png_path}",
-        html_path.as_uri(),
     ]
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if not png_path.exists():
-        raise RuntimeError(f"Failed to produce PNG: {png_path}")
-    w, h = png_dimensions(png_path)
+    with tempfile.TemporaryDirectory(dir=png_path.parent) as work:
+        output = pathlib.Path(work) / "slide.png"
+        cmd = base_cmd + [
+            f"--user-data-dir={work}/profile",
+            f"--screenshot={output}",
+            html_path.as_uri(),
+        ]
+        subprocess.run(cmd, check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if not output.exists():
+            raise RuntimeError(f"Failed to produce PNG: {output}")
+        w, h = png_dimensions(output)
+        if (w, h) != (width, height):
+            raise RuntimeError(f"{output}: expected {width}x{height}, got {w}x{h}")
+        output.replace(png_path)
     size_kb = png_path.stat().st_size / 1024.0
-    if (w, h) != (width, height):
-        raise RuntimeError(f"{png_path}: expected {width}x{height}, got {w}x{h}")
     print(f"OK  {png_path} -> {w}x{h} ({size_kb:.1f} KB)")
     return png_path
 

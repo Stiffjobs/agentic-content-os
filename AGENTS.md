@@ -41,8 +41,8 @@ Configure which channels belong to each tier in `config.json` (`autonomy`).
    - Prefer `scheduled` mode with a buffer (`>= 1–2h`) over immediate direct publish whenever possible so mistakes can be cancelled before going live.
 5. **Time-Word Integrity Gate:**
    - Never leave relative time anchors (`today`, `yesterday`, `just shipped`, `今天剛上線`, `昨天狂傳`) scheduled `> 24h` in the future. Either fast-track into the `< 24h` Fast Lane or neutralize the wording before scheduling.
-6. **Context Hygiene & Log Archiving (Prevent Rule Bloat):**
-   - Keep active working files (`HOOK_LAB.md`, `METRICS.md`, `AGENTS.md`, `PLAYBOOK.md`) lean and contradiction-free. Archive log rows older than 7–14 days into `archive/` rather than letting active context swell past ~60 KB.
+6. **First-Principles Minimalism & Context Hygiene (Prevent Rule Bloat):**
+   - Never pile on speculative rules, scripts, or duplicate docs. Diagnose the root failure empirically first, edit the single canonical file in place (SSOT), and subtract or replace superseded rules whenever adding a new capability so active files (`AGENTS.md`, `PLAYBOOK.md`, `HOOK_LAB.md`, `METRICS.md`) stay lean, contradiction-free, and well under ~60 KB (archive logs older than 7–14 days into `archive/`).
    - Focus heavy production (custom videos/carousels) on your primary allowlisted account(s) first—do not split high-effort production across 0-follower secondary cold accounts before your main funnel converts.
 
 ---
@@ -52,13 +52,13 @@ Configure which channels belong to each tier in `config.json` (`autonomy`).
 No draft may be staged for approval or scheduled via L2 until ALL 6 checks pass:
 
 1. **100% Factual Accuracy Check:** Verify every product feature, plan limit, price, competitor claim, and internal metric against `PLAYBOOK.md` and live snapshots. Fabricating features, fake stats, or fake testimonials is strictly forbidden.
-2. **Copy Hygiene Gate:** Run `python3 tools/lint_copy.py <draft.md>` — must exit `0` (checks banned AI clichés, forbidden terminology, character limits, root/reply-1 link bans, and optional Traditional Chinese glyph purity).
-3. **Offline Creative Simulator & Tournament Gate:**
-   - For new hooks/flagship posts, generate **3–6 distinct candidate variants** (using `## Candidate 1` ... `## Candidate N` sections) and run:
+2. **Copy Hygiene Gate:** Run `python3 tools/lint_copy.py <draft.md>` — must exit `0` (checks banned AI clichés, invisible Unicode chars, structural AI tells, forbidden terminology, character limits, root/reply-1 link bans, and optional Traditional Chinese glyph purity).
+3. **Offline Creative Simulator, Context-Matched Hook Diversity & Tournament Gate:**
+   - For new hooks/flagship posts, generate **3–6 distinct candidate variants spanning `>= 3` different hook families** (`HOOK_LAB.md` Context → Hook Family Matrix — zero repeated opener stems or overused hook families across candidates or recent 3 posts) and pass `--scenario <launch|myth|teardown|workflow|safety_trap|story>`:
      ```bash
-     python3 tools/eval_creative.py tournament <variants.md> --top 2 [--llm-judge]
+     python3 tools/eval_creative.py tournament <variants.md> --scenario <scenario> --top 2 [--llm-judge]
      ```
-   - Run `python3 tools/eval_creative.py check <final_draft.md>` — must pass all Hard Gates (exit `0`).
+   - Run `python3 tools/eval_creative.py check <final_draft.md> --scenario <scenario>` (plus `eval_creative.py beats <script>` before Reel TTS) — must pass all Hard Gates (exit `0`).
 4. **HTTP 200 & UTM Check:** Every external URL must return HTTP `200` (never 404/405/unintended redirects) and include valid UTM parameters matching `PLAYBOOK.md`.
 5. **Visual & Audio Inspection Gate:**
    - Every rendered carousel PNG (`tools/render_carousel.py`) and every video keyframe—specifically **both Frame 0 (`frame0.png`) and cover (`seg0.png`)**—must be visually inspected before upload.
@@ -74,7 +74,8 @@ Avoid letting a single prompt write copy, design visuals, and grade itself witho
 | Role | Responsibility | Key Principle |
 |---|---|---|
 | **Copywriter** | Final public copy (hooks, threads, captions, scripts, replies) | Optimized for natural human voice & zero AI clichés; owns factual accuracy. |
-| **Visual Designer** | Bespoke HTML/CSS + inline SVG carousels, ad layouts, video keyframes | Receives verified copy verbatim; focuses purely on editorial hierarchy, custom diagrams, and scroll-stop framing—no repetitive boxed templates. |
+| **Image Accent Generator *(Optional)*** | Zero-text, non-photorealistic 3D/glass/isometric studio artwork | Invoked when a launch/concept benefits from bespoke sculptural accents in the topic's native brand palette on exact matching `#hex` backgrounds (zero baked-in text; non-photorealistic for C2PA safety). |
+| **Visual Designer** | Bespoke HTML/CSS + inline SVG carousels, ad layouts, video keyframes | Receives verified copy verbatim + any inspected image accents; composites seamlessly with editorial hierarchy, custom diagrams, and scroll-stop framing—no repetitive boxed templates. |
 | **Blind Critic / Judge** | Pairwise ranking in `eval_creative.py tournament` & `calibrate` | Evaluates candidates blindly (with A/B order swap to cancel position bias) using empirically calibrated rules from `state/creative_eval_gold.json`. |
 | **Ops / Read-Only Runner** | Metrics pulls, verbatim API execution, log syncing | Never rewrites approved public copy. |
 

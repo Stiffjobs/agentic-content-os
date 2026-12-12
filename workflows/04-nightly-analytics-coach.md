@@ -20,7 +20,7 @@ Step 2 — Update `HOOK_LAB.md` & Run 24h Early-Warning + Circuit Breaker Check:
 - **MANDATORY 24h Early-Warning Diagnosis (Do NOT wait 48h to react!):** Flag any of the following tonight:
   1. Any post `>= 80` views with `0` likes, `0` external replies, `0` shares, and `0` DM triggers;
   2. Any post `>= 12h` old stuck at `< 20` views (e.g., same-day cannibalization);
-  3. Consecutive posts repeating the same opening word/phrase;
+  3. Consecutive posts repeating the same opening word/phrase OR collapsing into the same hook family (e.g., repeated `imperative_stop` openers across consecutive posts);
   4. Topics failing the Target-Buyer Wallet Test;
   5. `0` author replies on yesterday's Community Patrol batch;
   6. `0` net new followers across 48h+.

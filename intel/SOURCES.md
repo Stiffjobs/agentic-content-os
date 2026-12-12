@@ -8,7 +8,8 @@ Goal: Gather fresh, high-signal discussions, competitor friction, platform rule 
 
 | Source | Method | What to Look For | Recency Window |
 |---|---|---|---|
-| **1. X / Twitter** | Web search (`site:x.com`) or X API | Breaking AI/industry workflows, viral teardown threads, platform changes, practitioner debates | Last 24h–72h |
+| **0. Google News RSS Breakout Radar** | `python3 tools/overnight_radar.py --hours 24` (throttled `config.json` feeds) | Blind multi-outlet breakout clusters (`>= 3` outlets) across industry launches & platform shifts without guessing product names (zero 429s) | Last 16h–24h |
+| **1. X / Twitter** | Web search (`site:x.com`) or X API | Breaking AI/industry workflows, early overnight announcements before press embargoes, viral teardown threads, platform changes | Last 24h–72h |
 | **2. Reddit** | Web search (`site:reddit.com`) | Unfiltered pain & tool complaints in target subreddits (`r/SaaS`, `r/marketing`, `r/<your_niche>`) | Last 72h–7d |
 | **3. Live Social Feed (Threads / LinkedIn)** | Native keyword search MCP / browser | Active target-language creator/buyer conversations across rotating niche keywords | Last 24h–72h |
 | **4. Own Product Ship Log** | Local repo git log / PRs / changelog / new blog posts | Newly shipped features or BOFU articles ready to atomize into carousels, threads, or reels | Same week |

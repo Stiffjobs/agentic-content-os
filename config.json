@@ -38,6 +38,8 @@
     "primary": "en",
     "strictTraditionalChinese": false,
     "allowEmojiInCopyBlocks": false,
+    "checkInvisibleChars": true,
+    "checkStructuralAiTells": true,
     "twAllowedVariants": {
       "台": "Taiwan standard variant (平台/後台/帳號)",
       "斗": "Standard measure glyph (漏斗)"
@@ -95,26 +97,79 @@
     ]
   },
   "scoring": {
+    "openerStemCooldownWindow": 3,
+    "hookFamilyMaxConsecutive": 2,
+    "imperativeStopMaxInWindow": 1,
+    "scenarioHookFamilies": {
+      "launch": [
+        "news_shock",
+        "proof_number",
+        "contrarian_truth"
+      ],
+      "myth": [
+        "contrarian_truth",
+        "proof_number"
+      ],
+      "teardown": [
+        "proof_number",
+        "contrarian_truth"
+      ],
+      "workflow": [
+        "pain_question",
+        "proof_number",
+        "contrarian_truth"
+      ],
+      "safety_trap": [
+        "imperative_stop",
+        "contrarian_truth"
+      ],
+      "story": [
+        "contrarian_truth",
+        "proof_number",
+        "pain_question"
+      ]
+    },
     "hardHookMarkers": [
-      "stop",
-      "don't",
-      "wait",
+      "just dropped",
+      "just launched",
+      "just shipped",
+      "actually published",
+      "overnight",
+      "hard truth",
       "why",
-      "never",
       "killed",
       "mistake",
       "wasting",
       "burned",
       "tested",
-      "拜託",
+      "audited",
+      "real numbers",
+      "still doing",
+      "still ",
+      "stop",
+      "don't",
+      "never",
+      "wait",
+      "居然",
+      "竟然",
+      "突襲",
+      "剛剛",
+      "凌晨",
+      "正式開放",
+      "免候補",
+      "實話",
+      "真相",
+      "打臉",
+      "九成",
+      "實測",
+      "拆解",
+      "為什麼",
+      "還在",
       "先別",
+      "千萬別",
       "別再",
       "不要再",
-      "為什麼",
-      "打臉",
-      "最慘",
-      "還在",
-      "實測"
+      "拜託"
     ],
     "freebieNouns": [
       "checklist",
@@ -208,10 +263,30 @@
     "calibrationTargetPct": 80.0,
     "domainContext": "You are a calibrated organic social-media creative evaluator. Predict which of two posts on the SAME platform will earn higher real organic reach, saves/shares, DM triggers, and qualified clicks from cold target users.",
     "empiricalRules": [
+      "Match the opening hook family to the story scenario (news_shock for launches, contrarian_truth for myths, proof_number for teardowns, pain_question for workflows, imperative_stop ONLY for imminent costly mistakes) and penalize monotonous formulaic openers.",
       "Prefer concrete, pain-first or contrarian hooks backed by real numbers/artifacts over self-centric product announcements.",
       "Prefer stealable utility/freebies (checklists, scripts, workflows, kits) over generic feature tours or pricing walls.",
       "On Threads, penalize external URLs in Root/Reply 1 and penalize video product announcements.",
       "On Instagram organic, penalize silent reels, overly long (>65s) feature tours, and organic static carousels."
+    ]
+  },
+  "overnightRadar": {
+    "lookbackHours": 16,
+    "delaySeconds": 3.0,
+    "minUniqueOutlets": 3,
+    "timezoneOffsetHours": 8,
+    "timezoneLabel": "LOCAL",
+    "feeds": [
+      {
+        "name": "local_industry_launches",
+        "query": "Meta OR AI agent OR Claude OR OpenAI OR Instagram OR Threads launch OR release when:1d",
+        "locale": "hl=en-US&gl=US&ceid=US:en"
+      },
+      {
+        "name": "global_ai_social_drops",
+        "query": "Anthropic OR OpenAI OR Meta OR Threads OR Instagram algorithm OR rollout OR API when:1d",
+        "locale": "hl=en-US&gl=US&ceid=US:en"
+      }
     ]
   }
 }

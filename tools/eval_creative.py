@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,9 +33,16 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config.json"
 DEFAULT_GOLD_PATH = REPO_ROOT / "state" / "creative_eval_gold.json"
+DEFAULT_HOOK_LAB_PATH = REPO_ROOT / "HOOK_LAB.md"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lint_copy import find_simplified, find_terms, load_config  # noqa: E402
+from lint_copy import (  # noqa: E402
+    find_invisible_chars,
+    find_simplified,
+    find_structural_ai_tells,
+    find_terms,
+    load_config,
+)
 
 PII_PATTERNS = [
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
@@ -46,7 +54,7 @@ EMOJI_RE = re.compile(
     r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u2705\u274C\u2714\u2716]"
 )
 CONCRETE_ANCHOR_RE = re.compile(
-    r"(?:\d+%|\d+x|\$\d+|\d+\s*(?:steps?|days?|hours?|mins?|sec|posts?|slides?|tools?|accounts?|步|個|次|天|小時|秒|倍|篇|套|人|組|平台)|NT\$[\d,]+)",
+    r"(?:\d+(?:,\d+)*%|\d+x|\$[\d,]+|\d+(?:,\d+)*[\s-]*(?:steps?|days?|hours?|mins?|sec|posts?|slides?|tools?|accounts?|words?|步|個|次|天|小時|秒|倍|篇|套|人|組|平台|家|款|字|萬|張|條|週|月)|NT\$[\d,]+)",
     re.I,
 )
 DM_KEYWORD_RE = re.compile(
@@ -54,6 +62,72 @@ DM_KEYWORD_RE = re.compile(
     re.I,
 )
 QUESTION_CUES = ("?", "？")
+
+# Bilingual leading opener stems tracked for rolling repetition cooldown (prevents mode-collapse)
+OPENER_STEM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("拜託", re.compile(r"^[「『\"'【\[]*\s*拜託")),
+    ("WAIT", re.compile(r"^[「『\"'【\[]*\s*wait\b", re.I)),
+    ("STOP", re.compile(r"^[「『\"'【\[]*\s*stop\b", re.I)),
+    ("DON'T", re.compile(r"^[「『\"'【\[]*\s*don'?t\b", re.I)),
+    ("NEVER", re.compile(r"^[「『\"'【\[]*\s*never\b", re.I)),
+    ("先別", re.compile(r"^[「『\"'【\[]*\s*先別")),
+    ("千萬別", re.compile(r"^[「『\"'【\[]*\s*千萬別")),
+    ("別再", re.compile(r"^[「『\"'【\[]*\s*別再")),
+    ("不要再", re.compile(r"^[「『\"'【\[]*\s*不要再")),
+    ("HARD_TRUTH", re.compile(r"^[「『\"'【\[]*\s*(?:hard\s+truth|unpopular\s+opinion|實話|老實[講說])", re.I)),
+    ("WHY", re.compile(r"^[「『\"'【\[]*\s*(?:why\b|為什麼)", re.I)),
+    ("STILL", re.compile(r"^[「『\"'【\[]*\s*(?:still\b|(?:你)?還在)", re.I)),
+)
+
+HOOK_FAMILY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("news_shock", re.compile(r"居然|竟然|突襲|凌晨|剛(?:剛|實測|公開|上線)|正式(?:開放|上線)|免候補|just\s+(?:dropped|launched|released|published|shipped|opened)|actually\s+published|\bovernight\b", re.I)),
+    ("proof_number", re.compile(r"實測|拆解|真實帳單|公開|從\s*\d+|(?:we\s+|i\s+)?(?:tested|audited)\s+\d+|real\s+numbers|breakdown|\d+x\s+(?:more|higher|shares|views)", re.I)),
+    ("pain_question", re.compile(r"(?:^(?:are\s+you\s+)?still\b|(?:你)?還在|每天花|是不是還在|still\s+\w+ing).{0,100}[？?]", re.I)),
+    ("contrarian_truth", re.compile(r"實話|老實[講說]|真相|打臉|九成|十次有九次|為什麼|hard\s+truth|unpopular|myth|wrong\s+way|^why\b|9\s+out\s+of\s+10|most\s+(?:people|creators|teams)\s+(?:get|think|waste)", re.I)),
+    ("pain_question", re.compile(r"[？?]\s*$")),
+    ("imperative_stop", re.compile(r"^(?:[「『\"'【\[]*\s*)?(?:拜託|先別|千萬別|別再|不要再|停止|wait\b|stop\b|don'?t\b|never\b)", re.I)),
+)
+
+DEFAULT_SCENARIO_HOOK_FAMILIES: dict[str, list[str]] = {
+    "launch": ["news_shock", "proof_number", "contrarian_truth"],
+    "myth": ["contrarian_truth", "proof_number"],
+    "teardown": ["proof_number", "contrarian_truth"],
+    "workflow": ["pain_question", "proof_number", "contrarian_truth"],
+    "safety_trap": ["imperative_stop", "contrarian_truth"],
+    "story": ["contrarian_truth", "proof_number", "pain_question"],
+}
+
+# ── IG Caption Fold / Hashtag / One-Ask Linter ──
+IG_HASHTAG_CAP = 5
+IG_FOLD_DISPLAY_WIDTH = 125
+IG_HASHTAG_RE = re.compile(r"(?:^|\s)(#[A-Za-z0-9_\u4e00-\u9fff]+)")
+IG_FILLER_HASHTAGS = frozenset({
+    "#viral", "#fyp", "#explore", "#explorepage", "#foryou", "#foryoupage",
+    "#trending", "#instagood", "#love", "#follow", "#like4like", "#reels",
+    "#reelsinstagram", "#viralreels", "#instadaily", "#熱門", "#流量", "#推薦", "#爆紅",
+})
+IG_ASK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("dm_keyword", re.compile(r"留言[「『\"']?[^」』\"'\n]{1,16}[」』\"']?|comment\s+(?:the\s+word\s+)?[\"']?[A-Z0-9]{2,}", re.I)),
+    ("link_in_bio", re.compile(r"(?:點擊?|去看)?主頁連結|簡介連結|link\s+in\s+(?:my\s+)?bio", re.I)),
+    ("save", re.compile(r"(?:先|記得|馬上)?收藏(?:這篇|這支|起來)?|\bsave\s+(?:this|it)\b", re.I)),
+    ("share", re.compile(r"(?:轉發|分享)給(?:你的|身邊|朋友|團隊)?|\bshare\s+(?:this|it)\b", re.I)),
+)
+WEAK_HOOK_BOTTLENECK_FLOOR = 13.0
+
+# ── Pre-TTS Beat Sheet Constants ──
+BEAT_EN_WORD_RE = re.compile(r"[A-Za-z0-9$%'’]+")
+BEAT_EN_STOPWORDS = frozenset({
+    "the", "a", "an", "and", "or", "but", "if", "of", "to", "in", "on", "for",
+    "with", "that", "this", "it", "is", "are", "was", "were", "be", "been",
+    "you", "your", "i", "my", "me", "we", "our", "they", "them", "he", "she",
+    "so", "just", "not", "no", "do", "did", "does", "have", "has", "had",
+    "will", "can", "at", "as", "by", "from", "out", "up", "off", "one", "all",
+})
+BEAT_ZH_STOP_BIGRAMS = frozenset({
+    "這個", "那個", "一個", "我們", "你們", "他們", "因為", "所以", "如果", "但是",
+    "可以", "就是", "真的", "其實", "今天", "現在", "大家", "什麼", "怎麼", "這樣",
+    "只要", "不是", "沒有", "已經", "直接", "自己", "一下", "然後", "時候", "東西",
+})
 
 
 @dataclass
@@ -98,6 +172,128 @@ class EvalResult:
     subscores: dict[str, float] = field(default_factory=dict)
     total_score: float = 0.0
     rewrite_suggestions: list[str] = field(default_factory=list)
+    ig_caption_lint: dict[str, Any] | None = None
+    hook_family: str = "other"
+    opener_stem: str | None = None
+    scenario: str | None = None
+    scenario_fit: bool | None = None
+
+
+def extract_opener_stem(first_line: str) -> str | None:
+    """Return normalized leading opener stem if Line 1 uses a recurring formulaic prefix."""
+    s = (first_line or "").strip()
+    if not s:
+        return None
+    for stem, pat in OPENER_STEM_PATTERNS:
+        if pat.search(s):
+            return stem
+    return None
+
+
+def classify_hook_family(first_line: str) -> str:
+    """Classify Line 1 into one of 5 context-matched hook families (or 'other')."""
+    s = (first_line or "").strip()
+    if not s:
+        return "other"
+    stem = extract_opener_stem(s)
+    if stem in ("拜託", "WAIT", "STOP", "DON'T", "NEVER", "先別", "千萬別", "別再", "不要再"):
+        return "imperative_stop"
+    for family, pat in HOOK_FAMILY_PATTERNS:
+        if pat.search(s):
+            return family
+    return "other"
+
+
+def load_recent_openers_from_hook_lab(
+    hook_lab_path: Path = DEFAULT_HOOK_LAB_PATH,
+    platform: str | None = None,
+    limit: int = 3,
+) -> list[str]:
+    """Read the last `limit` Hook Summary strings from HOOK_LAB.md active log table."""
+    if not hook_lab_path.exists() or limit <= 0:
+        return []
+    bucket = _platform_bucket(platform) if platform else None
+    rows: list[str] = []
+    for raw_line in hook_lab_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) < 5 or not re.match(r"^20\d{2}-\d{2}-\d{2}$", cells[0]):
+            continue
+        acct_plat = cells[1].lower()
+        if bucket == "threads" and "threads" not in acct_plat:
+            continue
+        if bucket == "ig" and ("ig" not in acct_plat and "instagram" not in acct_plat):
+            continue
+        hook_summary = cells[4].strip()
+        if hook_summary and not hook_summary.startswith("*("):
+            rows.append(hook_summary)
+    return rows[-limit:]
+
+
+def _display_width(ch: str) -> int:
+    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+
+
+def ig_visible_fold(text: str, max_width: int = IG_FOLD_DISPLAY_WIDTH) -> tuple[str, bool]:
+    s = text.strip()
+    width = 0
+    out: list[str] = []
+    for ch in s:
+        w = 1 if ch == "\n" else _display_width(ch)
+        if width + w > max_width:
+            return "".join(out), True
+        out.append(ch)
+        width += w
+    return "".join(out), False
+
+
+def lint_ig_caption(
+    caption: str,
+    keywords: list[str] | None = None,
+    fold_width: int = IG_FOLD_DISPLAY_WIDTH,
+) -> dict[str, Any]:
+    """Lint an Instagram caption: fold window, 5-hashtag cap, filler tags, dead links, one ask, SEO."""
+    stripped = caption.strip()
+    first_line = next((l.strip() for l in stripped.splitlines() if l.strip()), "")
+    fold, truncated = ig_visible_fold(stripped, max_width=fold_width)
+    tags = IG_HASHTAG_RE.findall(stripped)
+    filler_tags = [t for t in tags if t.lower() in IG_FILLER_HASHTAGS]
+    tag_in_fold = any(t in fold for t in tags)
+    dead_links = URL_RE.findall(stripped)
+
+    asks: list[str] = []
+    for name, pat in IG_ASK_PATTERNS:
+        if pat.search(stripped):
+            if name == "link_in_bio" and re.search(
+                r"(?:還在叫|別再|不要再|kill|stop\s+telling).{0,24}(?:主頁連結|link\s+in\s+bio)",
+                stripped,
+                re.I,
+            ):
+                continue
+            asks.append(name)
+
+    seo: dict[str, Any] | None = None
+    if keywords:
+        low = stripped.lower()
+        found = [k for k in keywords if k.lower() in low]
+        missing = [k for k in keywords if k.lower() not in low]
+        seo = {"found": found, "missing": missing}
+
+    return {
+        "visibleFold": fold,
+        "truncated": truncated,
+        "hashtags": tags,
+        "hashtagOverCap": len(tags) > IG_HASHTAG_CAP,
+        "fillerHashtags": filler_tags,
+        "hashtagInFold": tag_in_fold,
+        "firstLineTagOrMention": first_line.startswith(("#", "@")),
+        "deadLinks": dead_links,
+        "asks": asks,
+        "competingAsks": len(asks) >= 2,
+        "seoKeywords": seo,
+    }
 
 
 def check_zero_pii(text: str, label: str = "input") -> list[str]:
@@ -325,11 +521,18 @@ def _parse_single_section(
     )
 
 
-def evaluate_candidate(c: CreativeCandidate, cfg: dict[str, Any]) -> EvalResult:
+def evaluate_candidate(
+    c: CreativeCandidate,
+    cfg: dict[str, Any],
+    keywords: list[str] | None = None,
+    recent_openers: list[str] | None = None,
+    scenario: str | None = None,
+) -> EvalResult:
     """Stage 1: Config-Driven Hard Gates + Empirical 5-Dimension Scorer (0-100)."""
     hard_failures: list[str] = []
     warnings: list[str] = []
     suggestions: list[str] = []
+    ig_lint: dict[str, Any] | None = None
 
     brand_cfg = cfg.get("brand", {})
     lang_cfg = cfg.get("language", {})
@@ -363,6 +566,12 @@ def evaluate_candidate(c: CreativeCandidate, cfg: dict[str, Any]) -> EvalResult:
     if cliche_hits:
         hard_failures.append(f"BANNED_AI_CLICHES: {cliche_hits}")
         suggestions.append(f"Remove banned AI cliches: {cliche_hits}.")
+
+    inv_chars = find_invisible_chars(all_text) if lang_cfg.get("checkInvisibleChars", True) else {}
+    if inv_chars:
+        hard_failures.append(f"INVISIBLE_UNICODE_CHARS: {list(inv_chars.keys())[:5]}")
+        suggestions.append("Strip invisible Unicode format characters (ZWSP/BOM/NBSP) before publishing.")
+    structural_tells = find_structural_ai_tells(all_text) if lang_cfg.get("checkStructuralAiTells", True) else []
 
     opener_dilutions = find_terms(root[:140], lang_cfg.get("bannedHookOpenerDilutions", []))
     farm_hits = find_terms(all_text, lang_cfg.get("bannedFarmAndFluffTerms", []))
@@ -433,6 +642,28 @@ def evaluate_candidate(c: CreativeCandidate, cfg: dict[str, Any]) -> EvalResult:
             hard_failures.append(f"IG_DM_OVER_LIMIT: DM text is {len(c.reply2.strip())} chars (>{max_dm})")
             suggestions.append(f"Shorten DM copy below {max_dm} chars.")
 
+    if c.platform in ("ig_reel", "ig_carousel"):
+        ig_lint = lint_ig_caption(root, keywords=keywords)
+        if ig_lint["hashtagOverCap"]:
+            hard_failures.append(
+                f"IG_HASHTAG_OVER_5: {len(ig_lint['hashtags'])} hashtags (cap is {IG_HASHTAG_CAP})"
+            )
+            suggestions.append(f"Trim hashtags to <= {IG_HASHTAG_CAP} topical tags below the fold.")
+        if ig_lint["firstLineTagOrMention"]:
+            warnings.append("IG_FIRST_LINE_TAG_OR_MENTION: caption opens on # or @ instead of a hook")
+        if ig_lint["fillerHashtags"]:
+            warnings.append(f"IG_FILLER_HASHTAGS: generic tags {ig_lint['fillerHashtags'][:4]} add zero signal")
+        if ig_lint["hashtagInFold"]:
+            warnings.append("IG_HASHTAG_IN_FOLD: move hashtags below the feed fold")
+        if ig_lint["deadLinks"]:
+            warnings.append("IG_DEAD_LINK_IN_CAPTION: URLs in IG captions are unclickable; move to DM button")
+        if ig_lint["competingAsks"]:
+            warnings.append(f"IG_COMPETING_ASKS: {len(ig_lint['asks'])} competing CTAs ({', '.join(ig_lint['asks'])}); keep ONE ask")
+            suggestions.append("Keep ONE primary CTA in IG captions (prefer single-word Comment-to-DM).")
+        seo = ig_lint.get("seoKeywords")
+        if seo and seo["missing"]:
+            warnings.append(f"IG_SEO_KEYWORDS_MISSING: missing {', '.join(seo['missing'])}")
+
     # ── Empirical 5-Dimension Scoring (0-100) ──
     # 1. scroll_stop_bite (0-25)
     bite = 8.0
@@ -445,7 +676,7 @@ def evaluate_candidate(c: CreativeCandidate, cfg: dict[str, Any]) -> EvalResult:
         if any(m.lower() in lower_first for m in score_cfg.get("hardHookMarkers", [])):
             bite += 7.0
         else:
-            suggestions.append("Strengthen Line 1 verb force with a hard imperative or tension hook.")
+            suggestions.append("Strengthen Line 1 using a context-matched hook family (news-drop, contrarian truth, proof-first, pain question, or imperative stop).")
         if CONCRETE_ANCHOR_RE.search(root[:200]):
             bite += 6.0
         else:
@@ -455,6 +686,63 @@ def evaluate_candidate(c: CreativeCandidate, cfg: dict[str, Any]) -> EvalResult:
         bite -= 14.0
     if dilution_hits:
         bite -= 8.0
+
+    hook_family = classify_hook_family(first_line)
+    opener_stem = extract_opener_stem(first_line)
+    cooldown_win = int(score_cfg.get("openerStemCooldownWindow", 3))
+    max_consec_family = int(score_cfg.get("hookFamilyMaxConsecutive", 2))
+    imp_max_in_win = int(score_cfg.get("imperativeStopMaxInWindow", 1))
+    stem_repeated = False
+    if recent_openers and cooldown_win > 0:
+        recent_slice = recent_openers[-cooldown_win:]
+        if opener_stem:
+            window_stems = [extract_opener_stem(line) for line in recent_slice]
+            repeat_count = sum(1 for st in window_stems if st == opener_stem)
+            if repeat_count >= 1:
+                stem_repeated = True
+                bite -= 5.0
+                warnings.append(
+                    f"REPEATED_OPENER_STEM: opener '{opener_stem}' already used {repeat_count}x in last {len(window_stems)} posts; rotate hook family"
+                )
+                suggestions.append(
+                    f"Opener stem '{opener_stem}' appeared in the last {len(window_stems)} posts; rotate to an unused context-matched hook family."
+                )
+        if hook_family != "other":
+            window_families = [classify_hook_family(line) for line in recent_slice]
+            fam_count = sum(1 for f in window_families if f == hook_family)
+            consec_hit = (
+                max_consec_family > 0
+                and len(window_families) >= max_consec_family
+                and all(f == hook_family for f in window_families[-max_consec_family:])
+            )
+            imp_overuse = hook_family == "imperative_stop" and imp_max_in_win >= 0 and fam_count >= imp_max_in_win
+            if consec_hit or imp_overuse:
+                bite -= 2.0 if stem_repeated else 4.0
+                warnings.append(
+                    f"REPEATED_HOOK_FAMILY: hook family '{hook_family}' already used {fam_count}x in last {len(window_families)} posts (avoid single-hook mode collapse)"
+                )
+                suggestions.append(
+                    f"Hook family '{hook_family}' is overused in recent posts; switch to another family (news_shock, contrarian_truth, proof_number, or pain_question) matched to this post's scenario."
+                )
+
+    norm_scenario = (scenario or "").strip().lower() or None
+    scenario_fit: bool | None = None
+    if norm_scenario:
+        scenario_map = score_cfg.get("scenarioHookFamilies") or DEFAULT_SCENARIO_HOOK_FAMILIES
+        allowed_families = scenario_map.get(norm_scenario)
+        if isinstance(allowed_families, list) and allowed_families:
+            if hook_family in allowed_families:
+                scenario_fit = True
+                bite += 2.0
+            else:
+                scenario_fit = False
+                bite -= 4.0
+                warnings.append(
+                    f"SCENARIO_HOOK_MISMATCH: scenario '{norm_scenario}' prefers {allowed_families}, got '{hook_family}'"
+                )
+                suggestions.append(
+                    f"For scenario '{norm_scenario}', rewrite Line 1 using one of {allowed_families} instead of '{hook_family}'."
+                )
     bite = max(0.0, min(25.0, bite))
 
     # 2. reader_first_value (0-25)
@@ -560,12 +848,27 @@ def evaluate_candidate(c: CreativeCandidate, cfg: dict[str, Any]) -> EvalResult:
         hygiene -= 6.0
     if dilution_hits:
         hygiene -= 6.0
+    if inv_chars:
+        hygiene -= 6.0
+    if structural_tells:
+        hygiene -= 2.5
+        warnings.append(f"STRUCTURAL_AI_TELLS: {', '.join(structural_tells)}")
+        suggestions.append("Rewrite robotic phrasing (e.g. 'not just X, it's Y', uniform bullets, em-dash spam).")
     if not lang_cfg.get("allowEmojiInCopyBlocks", False) and EMOJI_RE.search(all_text):
         hygiene -= 3.0
         warnings.append("EMOJI_IN_COPY: remove emojis per config.json")
     hygiene = max(0.0, min(15.0, hygiene))
 
-    total = round(bite + rfv + fmt_score + conv + hygiene, 1)
+    raw_total = bite + rfv + fmt_score + conv + hygiene
+    if bite < WEAK_HOOK_BOTTLENECK_FLOOR:
+        drag = round((WEAK_HOOK_BOTTLENECK_FLOOR - bite) * 1.25, 1)
+        raw_total = max(0.0, raw_total - drag)
+        warnings.append(
+            f"WEAK_HOOK_BOTTLENECK: scroll_stop_bite={bite:.1f}/25 (<{WEAK_HOOK_BOTTLENECK_FLOOR:.0f}) dragged total by -{drag:.1f}"
+        )
+        suggestions.append("Hook is too flat (<13/25); rewrite Line 1 before polishing body copy.")
+
+    total = round(raw_total, 1)
     return EvalResult(
         candidate_id=c.id,
         platform=c.platform,
@@ -582,6 +885,11 @@ def evaluate_candidate(c: CreativeCandidate, cfg: dict[str, Any]) -> EvalResult:
         },
         total_score=total,
         rewrite_suggestions=list(dict.fromkeys(suggestions)),
+        ig_caption_lint=ig_lint,
+        hook_family=hook_family,
+        opener_stem=opener_stem,
+        scenario=norm_scenario,
+        scenario_fit=scenario_fit,
     )
 
 
@@ -713,15 +1021,35 @@ def cmd_check(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
         paid_ad_override=args.paid_ad,
         format_override=args.format,
     )
-    results = [evaluate_candidate(c, cfg) for c in candidates]
+    keywords = [k.strip() for k in (getattr(args, "keywords", "") or "").split(",") if k.strip()] or None
+    explicit_recent = [s.strip() for s in (getattr(args, "recent_openers", "") or "").split("|") if s.strip()]
+    use_history = not getattr(args, "no_history", False)
+    cooldown_win = int(cfg.get("scoring", {}).get("openerStemCooldownWindow", 3))
+    scenario = getattr(args, "scenario", None)
+    results = []
+    for c in candidates:
+        recent = explicit_recent or (
+            load_recent_openers_from_hook_lab(platform=c.platform, limit=cooldown_win) if use_history else None
+        )
+        results.append(evaluate_candidate(c, cfg, keywords=keywords, recent_openers=recent, scenario=scenario))
     if args.json:
         print(json.dumps([asdict(r) for r in results], ensure_ascii=False, indent=2))
     else:
         for r in results:
             status = "PASS" if r.passed_hard_gates else "FAIL (HARD GATE)"
-            print(f"\n=== {r.candidate_id} [{r.platform} · {r.account}] => {status} · Score {r.total_score}/100 ===")
+            stem_tag = f" · stem={r.opener_stem}" if r.opener_stem else ""
+            scen_tag = (
+                f" · scenario={r.scenario}({'OK' if r.scenario_fit else 'MISMATCH'})"
+                if r.scenario and r.scenario_fit is not None
+                else ""
+            )
+            print(f"\n=== {r.candidate_id} [{r.platform} · {r.account} · {r.hook_family}{stem_tag}{scen_tag}] => {status} · Score {r.total_score}/100 ===")
             print("  (Note: deterministic score checks copy hygiene/structure only -- verify topic breadth & visual craft separately)")
             print("  Subscores: " + " | ".join(f"{k}={v}" for k, v in r.subscores.items()))
+            if r.ig_caption_lint:
+                lint = r.ig_caption_lint
+                tail = " ... more" if lint["truncated"] else " (full visible)"
+                print(f"  IG Caption: tags={len(lint['hashtags'])}/{IG_HASHTAG_CAP} | asks={lint['asks'] or ['none']} | fold={tail.strip()}")
             for f in r.hard_failures:
                 print(f"    [FAIL] {f}")
             for w in r.warnings:
@@ -875,7 +1203,35 @@ def cmd_tournament(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
         print("ERROR: tournament requires >= 2 candidates.", file=sys.stderr)
         return 2
 
-    scored = [(c, evaluate_candidate(c, cfg)) for c in candidates]
+    explicit_recent = [s.strip() for s in (getattr(args, "recent_openers", "") or "").split("|") if s.strip()]
+    use_history = not getattr(args, "no_history", False)
+    cooldown_win = int(cfg.get("scoring", {}).get("openerStemCooldownWindow", 3))
+    scenario = getattr(args, "scenario", None)
+    scored = []
+    for c in candidates:
+        recent = explicit_recent or (
+            load_recent_openers_from_hook_lab(platform=c.platform, limit=cooldown_win) if use_history else None
+        )
+        scored.append((c, evaluate_candidate(c, cfg, recent_openers=recent, scenario=scenario)))
+
+    diversity_warnings: list[str] = []
+    stem_counts: dict[str, int] = {}
+    families_seen: set[str] = set()
+    for _, r in scored:
+        families_seen.add(r.hook_family)
+        if r.opener_stem:
+            stem_counts[r.opener_stem] = stem_counts.get(r.opener_stem, 0) + 1
+    dup_stems = {st: cnt for st, cnt in stem_counts.items() if cnt >= 2}
+    if dup_stems:
+        diversity_warnings.append(
+            f"TOURNAMENT_DUPLICATE_OPENER_STEM: repeated opener stems across candidates {dup_stems}; diversify openings"
+        )
+    min_families = min(3, len(candidates))
+    if len(candidates) >= 3 and len(families_seen) < min_families:
+        diversity_warnings.append(
+            f"TOURNAMENT_LOW_HOOK_DIVERSITY: {len(candidates)} candidates span only {len(families_seen)} hook families ({sorted(families_seen)}); aim for >= {min_families}"
+        )
+
     survivors = sorted([(c, r) for c, r in scored if r.passed_hard_gates], key=lambda x: x[1].total_score, reverse=True)
     disqualified = sorted([(c, r) for c, r in scored if not r.passed_hard_gates], key=lambda x: x[1].total_score, reverse=True)
     llm_points: dict[str, float] = {c.id: 0.0 for c, _ in survivors}
@@ -902,16 +1258,25 @@ def cmd_tournament(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
 
     if args.json:
         print(json.dumps({
+            "diversityWarnings": diversity_warnings,
             "survivors": [{**asdict(r), "llmPoints": llm_points.get(c.id)} for c, r in survivors],
             "disqualified": [asdict(r) for _, r in disqualified],
         }, ensure_ascii=False, indent=2))
         return 0 if survivors else 1
 
     print(f"\n=== CREATIVE TOURNAMENT ({len(candidates)} candidates -> {len(survivors)} passed hard gates) ===")
+    for dw in diversity_warnings:
+        print(f"  [WARN] {dw}")
     for rank, (c, r) in enumerate(survivors, start=1):
         tag = " [PICK]" if rank <= args.top else ""
         llm_str = f" | LLM pts={llm_points[c.id]:.1f}" if args.llm_judge else ""
-        print(f"  #{rank}{tag} {c.id} -- Score {r.total_score}/100{llm_str}")
+        stem_str = f" · stem={r.opener_stem}" if r.opener_stem else ""
+        scen_str = (
+            f" · scenario={r.scenario}({'OK' if r.scenario_fit else 'MISMATCH'})"
+            if r.scenario and r.scenario_fit is not None
+            else ""
+        )
+        print(f"  #{rank}{tag} {c.id} [{r.hook_family}{stem_str}{scen_str}] -- Score {r.total_score}/100{llm_str}")
         print(f"      Opener: {c.first_line[:80]}")
         print(f"      Subscores: {r.subscores}")
     if disqualified:
@@ -944,6 +1309,8 @@ def cmd_log_outcome(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
         format_override=args.format,
     )[0]
 
+    reach_val = args.reach if args.reach is not None else args.views
+    sends_per_reach_pct = round(100.0 * args.shares / reach_val, 2) if reach_val > 0 else 0.0
     new_item: dict[str, Any] = {
         "id": args.id,
         "date": args.date or dt.date.today().isoformat(),
@@ -955,11 +1322,12 @@ def cmd_log_outcome(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
         "verdict": args.verdict.upper(),
         "metrics": {
             "views": args.views,
-            "reach": args.reach if args.reach is not None else args.views,
+            "reach": reach_val,
             "likes": args.likes,
             "externalReplies": args.external_replies,
             "saves": args.saves,
             "shares": args.shares,
+            "sendsPerReachPct": sends_per_reach_pct,
             "dmTriggers": args.dm_triggers,
             "utmClicks": args.utm_clicks,
         },
@@ -986,9 +1354,185 @@ def cmd_log_outcome(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
     save_gold(data, gold_path)
 
     ev = evaluate_candidate(item_to_candidate(new_item), cfg)
-    print(f"LOGGED {args.id} ({new_item['verdict']} · views={args.views}) -> {gold_path}")
+    print(f"LOGGED {args.id} ({new_item['verdict']} · views={args.views} · sends/reach={sends_per_reach_pct:.2f}%) -> {gold_path}")
     print(f"  Offline Eval Score: {ev.total_score}/100 (hard_gates={'PASS' if ev.passed_hard_gates else 'FAIL'})")
     return 0
+
+
+# ── Pre-TTS Reel Beat-Sheet & Replay-Loop Linter (`beats`) ──
+
+
+def _extract_vo_beats(raw: str) -> list[str]:
+    fenced = re.findall(r"```(?:vo|script|reel-script|voiceover)[A-Za-z0-9_-]*\n(.*?)\n```", raw, re.S | re.I)
+    src = "\n".join(fenced) if fenced else raw
+    beats: list[str] = []
+    for line in src.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith("---") or s.startswith("```"):
+            continue
+        s = re.sub(r"^(?:>\s*|[-*•]\s*)", "", s)
+        s = re.sub(r"^(?:\[?\d+:\d+(?:\.\d+)?(?:\s*[-–—]\s*\d+:\d+(?:\.\d+)?)?\]?\s*|S\d+\s*[:：|-]\s*)", "", s)
+        s = re.sub(r"\[[^\]]{1,40}\]", "", s).strip()
+        if s:
+            beats.append(s)
+    return beats
+
+
+def _detect_script_lang(beats: list[str], lang: str = "auto") -> str:
+    if lang in ("zh", "en"):
+        return lang
+    joined = "".join(beats)
+    cjk = sum(1 for c in joined if "\u4e00" <= c <= "\u9fff")
+    non_space = sum(1 for c in joined if not c.isspace())
+    return "zh" if non_space > 0 and (cjk / non_space) >= 0.20 else "en"
+
+
+def _spoken_units_zh(line: str) -> float:
+    cjk = sum(1 for c in line if "\u4e00" <= c <= "\u9fff")
+    latin_tokens = re.findall(r"[A-Za-z0-9$%.,'-]+", line)
+    return float(cjk) + 2.2 * len(latin_tokens)
+
+
+def _loop_tokens(line: str, lang: str) -> set[str]:
+    tokens: set[str] = set()
+    for w in BEAT_EN_WORD_RE.findall(re.sub(r"(?<=\d),(?=\d)", "", line)):
+        low = w.lower().strip("'’")
+        if not low or low in BEAT_EN_STOPWORDS:
+            continue
+        if any(ch.isdigit() for ch in low) or len(low) >= 3:
+            tokens.add(low)
+    if lang == "zh":
+        for run in re.findall(r"[\u4e00-\u9fff]{2,}", line):
+            for i in range(len(run) - 1):
+                bg = run[i : i + 2]
+                if bg not in BEAT_ZH_STOP_BIGRAMS:
+                    tokens.add(bg)
+    return tokens
+
+
+def analyse_reel_beats(
+    raw: str,
+    *,
+    lang: str = "auto",
+    cps: float = 4.5,
+    wpm: float = 165.0,
+    target: float | None = None,
+    hook_max: float = 3.0,
+    beat_max: float = 4.0,
+    abstract_run: int = 3,
+    hard_cap: float = 65.0,
+) -> dict[str, Any]:
+    beats = _extract_vo_beats(raw)
+    if not beats:
+        return {"error": "empty script"}
+    resolved_lang = _detect_script_lang(beats, lang=lang)
+    wps = wpm / 60.0
+
+    rows: list[dict[str, Any]] = []
+    clock = 0.0
+    for idx, text in enumerate(beats, start=1):
+        if resolved_lang == "zh":
+            units = _spoken_units_zh(text)
+            dur = units / max(cps, 0.1)
+        else:
+            units = float(len(BEAT_EN_WORD_RE.findall(re.sub(r"(?<=\d),(?=\d)", "", text))))
+            dur = units / max(wps, 0.1)
+        concrete = len(CONCRETE_ANCHOR_RE.findall(text))
+        rows.append({
+            "n": idx,
+            "start": round(clock, 2),
+            "dur": round(dur, 2),
+            "units": round(units, 1),
+            "text": text,
+            "concrete": concrete,
+            "label": "",
+            "flags": [],
+        })
+        clock += dur
+
+    total = round(clock, 2)
+    for r in rows:
+        if r["n"] == 1 or r["start"] + r["dur"] <= hook_max:
+            r["label"] = "HOOK"
+    rows[-1]["label"] = "CTA" if rows[-1]["label"] != "HOOK" else "HOOK/CTA"
+
+    issues: list[str] = []
+    notes: list[str] = []
+    if rows[0]["dur"] > hook_max:
+        rows[0]["flags"].append(f"HOOK_OVER_{hook_max:.0f}S ({rows[0]['dur']:.1f}s)")
+        issues.append(f"HOOK_OVER_MAX: Beat 1 takes {rows[0]['dur']:.1f}s (>{hook_max:.1f}s)")
+    long_beats = [r["n"] for r in rows if r["dur"] > beat_max]
+    for r in rows:
+        if r["dur"] > beat_max:
+            r["flags"].append(f"STATIC_BEAT ({r['dur']:.1f}s)")
+    if long_beats:
+        issues.append(f"STATIC_BEAT_OVER_MAX: beat(s) {long_beats} exceed {beat_max:.1f}s")
+
+    run_len, run_start = 0, None
+    abstract_spans: list[str] = []
+    for r in rows:
+        if r["concrete"] == 0:
+            run_len += 1
+            run_start = run_start if run_start is not None else r["n"]
+            if run_len == abstract_run:
+                abstract_spans.append(f"{run_start}-{r['n']}")
+        else:
+            run_len, run_start = 0, None
+    if abstract_spans:
+        issues.append(f"ABSTRACT_RUN: beats {', '.join(abstract_spans)} lack concrete anchors")
+
+    loop_shared = sorted(_loop_tokens(rows[0]["text"], resolved_lang) & _loop_tokens(rows[-1]["text"], resolved_lang))
+    notes.append(
+        f"Replay loop hit: final line echoes {', '.join(loop_shared[:3])}"
+        if loop_shared
+        else "No replay loop: final line shares no keyword with Beat 1"
+    )
+    if total > hard_cap:
+        issues.append(f"OVER_HARD_CAP: {total:.1f}s > {hard_cap:.0f}s")
+
+    return {
+        "lang": resolved_lang,
+        "rate": f"{cps} cps" if resolved_lang == "zh" else f"{wpm:.0f} wpm",
+        "target": target,
+        "totalSeconds": total,
+        "beatCount": len(rows),
+        "loopTokens": loop_shared[:5],
+        "passed": len(issues) == 0,
+        "issues": issues,
+        "notes": notes,
+        "beats": rows,
+    }
+
+
+def cmd_beats(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
+    raw = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+    max_cap = float(cfg.get("platforms", {}).get("ig_reel", {}).get("maxDurationSec", 65.0))
+    res = analyse_reel_beats(
+        raw,
+        lang=args.lang,
+        cps=args.cps,
+        wpm=args.wpm,
+        target=args.target,
+        hook_max=args.hook_max,
+        beat_max=args.beat_max,
+        hard_cap=max_cap,
+    )
+    if "error" in res:
+        print(f"ERROR: {res['error']}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        verdict = "PASS" if res["passed"] else "FIX"
+        print(f"\n=== REEL BEAT SHEET [{res['lang']} · {res['rate']}] => {verdict} · ~{res['totalSeconds']:.1f}s ({res['beatCount']} beats) ===")
+        for r in res["beats"]:
+            m, s = divmod(r["start"], 60)
+            print(f"  {int(m)}:{s:04.1f}  {r['dur']:4.1f}s  {r['label']:<8} {r['text']}")
+            for fl in r["flags"]:
+                print(f"                  ^ [FLAG] {fl}")
+        for n in res["notes"]:
+            print(f"  - {n}")
+    return 0 if res["passed"] else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1010,8 +1554,23 @@ def build_parser() -> argparse.ArgumentParser:
     sp_check = sub.add_parser("check", help="Run hard gates + empirical score on one draft")
     sp_check.add_argument("file")
     add_common(sp_check)
+    sp_check.add_argument("--keywords", default="", help="IG only: comma-separated SEO keywords to verify")
+    sp_check.add_argument("--scenario", choices=sorted(DEFAULT_SCENARIO_HOOK_FAMILIES.keys()), default=None, help="Story context for hook-family routing check (launch|myth|teardown|workflow|safety_trap|story)")
+    sp_check.add_argument("--recent-openers", default="", help="Pipe-separated recent post openers for repetition cooldown")
+    sp_check.add_argument("--no-history", action="store_true", help="Skip auto-reading recent openers from HOOK_LAB.md")
     sp_check.add_argument("--json", action="store_true")
     sp_check.set_defaults(func=cmd_check)
+
+    sp_beats = sub.add_parser("beats", help="Pre-TTS timed beat-sheet & replay-loop linter for EN/zh-TW Reel scripts")
+    sp_beats.add_argument("file", help="Reel script file or - for stdin")
+    sp_beats.add_argument("--lang", choices=["auto", "zh", "en"], default="auto")
+    sp_beats.add_argument("--cps", type=float, default=4.5)
+    sp_beats.add_argument("--wpm", type=float, default=165.0)
+    sp_beats.add_argument("--target", type=float, default=None)
+    sp_beats.add_argument("--hook-max", type=float, default=3.0)
+    sp_beats.add_argument("--beat-max", type=float, default=4.0)
+    sp_beats.add_argument("--json", action="store_true")
+    sp_beats.set_defaults(func=cmd_beats)
 
     sp_cal = sub.add_parser("calibrate", help="Benchmark offline scorer & optional LLM judge against HIT/FLOP pairs")
     sp_cal.add_argument("--gold", default=str(DEFAULT_GOLD_PATH))
@@ -1029,6 +1588,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp_tourn.add_argument("--llm-judge", action="store_true")
     sp_tourn.add_argument("--model", default=None)
     sp_tourn.add_argument("--fast", action="store_true")
+    sp_tourn.add_argument("--scenario", choices=sorted(DEFAULT_SCENARIO_HOOK_FAMILIES.keys()), default=None, help="Story context for hook-family routing check (launch|myth|teardown|workflow|safety_trap|story)")
+    sp_tourn.add_argument("--recent-openers", default="", help="Pipe-separated recent post openers for repetition cooldown")
+    sp_tourn.add_argument("--no-history", action="store_true", help="Skip auto-reading recent openers from HOOK_LAB.md")
     sp_tourn.add_argument("--json", action="store_true")
     sp_tourn.set_defaults(func=cmd_tournament)
 

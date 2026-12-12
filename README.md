@@ -62,22 +62,24 @@ Requires **Python 3.10+** (standard library only for core tools; optional `openc
 ```bash
 python3 tools/policy_engine.py validate
 python3 tools/policy_engine.py status
-python3 tools/eval_creative.py check drafts/examples/sample-threads-draft.md
-python3 tools/eval_creative.py tournament drafts/examples/sample-tournament.md --top 1
+python3 tools/eval_creative.py check drafts/examples/sample-threads-draft.md --scenario teardown
+python3 tools/eval_creative.py tournament drafts/examples/sample-tournament.md --scenario teardown --top 1
 python3 tools/eval_creative.py calibrate
 python3 tools/lint_copy.py drafts/examples/sample-threads-draft.md
+python3 -m unittest tools/test_kit.py
 ```
 
-### Step 4: Connect Tools / MCPs & Schedule the 5 Cadence Workflows
-Plug in whatever publishing/analytics MCPs or CLIs your local agent uses (e.g., social scheduler MCP, PostHog/GA4, Stripe, web search, browser tool), and schedule the 5 workflows in [`workflows/`](./workflows/):
+### Step 4: Connect Tools / MCPs & Schedule the 6 Cadence Workflows
+Plug in whatever publishing/analytics MCPs or CLIs your local agent uses (e.g., social scheduler MCP, PostHog/GA4, Stripe, web search, image generation, browser tool), and schedule the 6 workflows in [`workflows/`](./workflows/):
 
 | # | Cadence | Workflow Prompt | Purpose |
 |---|---|---|---|
-| 1 | Daily (morning) | [`workflows/01-daily-signal-patrol.md`](./workflows/01-daily-signal-patrol.md) | Pull 24h metrics, answer comments, run value-first community replies |
-| 2 | Daily (mid-morning) | [`workflows/02-daily-intel-and-produce.md`](./workflows/02-daily-intel-and-produce.md) | Scan X/Reddit/Threads/changelog, score & dedup signals, run creative tournament, produce assets, rebalance live queue |
-| 3 | 1–2× Weekly | [`workflows/03-weekly-browser-creative-sweep.md`](./workflows/03-weekly-browser-creative-sweep.md) | First-hand audit of watched creator accounts & Ad Library to extract visual/hook patterns |
-| 4 | Nightly (evening) | [`workflows/04-nightly-analytics-coach.md`](./workflows/04-nightly-analytics-coach.md) | Grade 48h posts (`HIT`/`FLOP`), update `HOOK_LAB.md`, append to `state/creative_eval_gold.json`, emit tomorrow's #1 hook tweak |
-| 5 | 1–2× Weekly | [`workflows/05-cycle-review-and-calibrate.md`](./workflows/05-cycle-review-and-calibrate.md) | Grade experiments with Small-N guard, update 70/30 bandit weights, run `calibrate` to catch Real-to-Sim drift, plan next cycle |
+| 1 | Daily (early morning, post-embargo) | [`workflows/06-overnight-breaking-radar.md`](./workflows/06-overnight-breaking-radar.md) | Blind Google News RSS (`tools/overnight_radar.py`) + X overnight scan; exits quietly on calm nights or ships `>= 18/20` breakouts into morning commute |
+| 2 | Daily (morning) | [`workflows/01-daily-signal-patrol.md`](./workflows/01-daily-signal-patrol.md) | Pull 24h metrics, answer comments (Breakout Mode first), run `<2h` freshness-first value replies |
+| 3 | Daily (mid-morning) | [`workflows/02-daily-intel-and-produce.md`](./workflows/02-daily-intel-and-produce.md) | Obey `HOOK_LAB.md` Section 0 & Circuit Breaker, run `overnight_radar.py` + multi-source scan, run context-matched multi-hook tournament (`--scenario`), produce assets, rebalance live queue |
+| 4 | 1–2× Weekly | [`workflows/03-weekly-browser-creative-sweep.md`](./workflows/03-weekly-browser-creative-sweep.md) | First-hand audit of watched creator accounts & Ad Library to extract visual/hook patterns |
+| 5 | Nightly (evening) | [`workflows/04-nightly-analytics-coach.md`](./workflows/04-nightly-analytics-coach.md) | Run 24h early-warning + Circuit Breaker checks, grade 48h posts (`HIT`/`FLOP`), mutate `HOOK_LAB.md` Section 0 directly, append to `state/creative_eval_gold.json` |
+| 6 | 1–2× Weekly | [`workflows/05-cycle-review-and-calibrate.md`](./workflows/05-cycle-review-and-calibrate.md) | Grade experiments with Small-N + `--zero-engagement` guards, update 70/30 bandit weights, run `calibrate` to catch Real-to-Sim drift, plan next cycle |
 
 ---
 
@@ -97,8 +99,8 @@ Plug in whatever publishing/analytics MCPs or CLIs your local agent uses (e.g., 
 | [`intel/`](./intel/) | Signal gathering sources (`SOURCES.md`), rotating formats (`POST_FORMATS.md`), 21-day dedup log (`HISTORY.md`) |
 | [`experiments/`](./experiments/) | Pre-registered experiment specs (`TEMPLATE.md`, `exp-001.md`, ...) |
 | [`state/`](./state/) | Structured bandit state (`arms.json`), Golden Eval dataset (`creative_eval_gold.json`), audit log (`policy_history.jsonl`) |
-| [`tools/`](./tools/) | Portable Python CLIs: `lint_copy.py`, `eval_creative.py`, `policy_engine.py`, `render_carousel.py` + unit tests |
-| [`workflows/`](./workflows/) | 5 copy-pasteable prompt specs for scheduled/manual agent runs |
+| [`tools/`](./tools/) | Portable Python CLIs: `lint_copy.py`, `eval_creative.py` (scenario-matched hook diversity + `beats` + IG lint), `policy_engine.py` (Beta-UCB + Circuit Breaker), `render_carousel.py`, `overnight_radar.py` + unit tests |
+| [`workflows/`](./workflows/) | 6 copy-pasteable prompt specs for scheduled/manual agent runs |
 | [`drafts/`](./drafts/) | Staged copy drafts, tournament variants, and examples |
 
 ---
@@ -106,6 +108,6 @@ Plug in whatever publishing/analytics MCPs or CLIs your local agent uses (e.g., 
 ## Why This Beats "Just Prompting an LLM to Write Posts"
 
 1. **Structural Memory Without Context Bloat:** Winners live in `HOOK_LAB.md` and `state/creative_eval_gold.json`; losers get hard-blocked in `GRAVEYARD.md` and `config.json`, while older logs archive into `archive/` so agent context stays lean.
-2. **Honest Real-to-Sim Calibration (No Fake Math):** `eval_creative.py` acts as a fast hygiene/structure gate + blind pairwise LLM judge calibrated against your own `HIT vs FLOP` outcomes (never overfitting single-post regexes, and explicitly separating text checks from visual cover craft).
-3. **Explore/Exploit With Small-N & Attribution Guards:** `policy_engine.py` uses Beta posterior + UCB exploration while keeping untested `n=0` arms in Explore, protecting proven arms from premature `ITERATE` fatigue, surfacing `[ATTRIBUTION WARNING]` when downstream conversions are still `0`, and refusing to kill starved experiments.
+2. **Context-Matched Hook Diversity (No Single-Hook Mode Collapse):** `eval_creative.py` routes opening hooks by story scenario (`--scenario launch|myth|teardown|workflow|safety_trap|story`), enforces `>= 3` hook families per tournament, and penalizes both repeated opener stems (`REPEATED_OPENER_STEM`) and repeated hook families (`REPEATED_HOOK_FAMILY`—catching `"Stop → Don't → Never"` streaks even when the exact word changes), alongside a blind pairwise LLM judge calibrated against real `HIT vs FLOP` outcomes.
+3. **Explore/Exploit With Circuit Breaker, Small-N & Attribution Guards:** `policy_engine.py` uses Beta posterior + UCB exploration while keeping untested `n=0` arms in Explore, protecting proven arms from premature `ITERATE` fatigue, tripping a 48h heavy-production Circuit Breaker on consecutive zero-engagement streaks, and mutating `HOOK_LAB.md` Section 0 nightly across isolated sessions.
 4. **Breakout Mode & Operational Safety:** Hard allowlists, Zero-PII regex checks, untrusted-input rules, HTTP 200 URL checks, visual PNG/Frame-0 inspection, pre-retry `list_posts` idempotency, and a **Breakout Mode** (`>= 10K` views) that redirects capacity to harvesting warm comments & sequels instead of grinding cold backlog.
