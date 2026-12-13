@@ -125,3 +125,46 @@ class MotionReplay(unittest.TestCase):
             args.times = [.5, 1.2]
             op.production(args)
             self.assertIn("0.5", run.call_args.args[0])
+
+    def test_prune_clears_intermediates_keeps_latest_four_reels_and_skips_drafts(self):
+        video_root = fb.ROOT / "video"
+        for i in range(5):
+            folder = video_root / f"done-{i}"
+            (folder / "out").mkdir(parents=True)
+            (folder / "voice").mkdir()
+            (folder / "stills2").mkdir()
+            (folder / "opuscar.json").write_text(json.dumps(dict(
+                profile="ig_main", created=f"2026-12-1{i}T00:00:00+00:00", revision=op.REV, action={})))
+            (folder / "index.html").write_text("<html/>")
+            (folder / "out/reel.mp4").write_bytes(b"r" * 100)
+            (folder / "out/video.mp4").write_bytes(b"v" * 200)
+            (folder / "out/mix.wav").write_bytes(b"w" * 300)
+            (folder / "out/frame0.png").write_bytes(b"f" * 50)
+            (folder / "voice/seg.wav").write_bytes(b"s" * 80)
+            (folder / "stills2/s0.png").write_bytes(b"p" * 40)
+        draft = video_root / "in-progress"
+        (draft / "out").mkdir(parents=True)
+        (draft / "opuscar.json").write_text(json.dumps(dict(
+            profile="ig_main", created="2026-12-19T00:00:00+00:00", revision=op.REV, action={})))
+        (draft / "out/video.mp4").write_bytes(b"keep-draft")
+        other = video_root / "other-profile"
+        (other / "out").mkdir(parents=True)
+        (other / "opuscar.json").write_text(json.dumps(dict(
+            profile="ig_other", created="2026-12-01T00:00:00+00:00", revision=op.REV, action={})))
+        (other / "out/reel.mp4").write_bytes(b"other")
+        (other / "out/video.mp4").write_bytes(b"other-int")
+        with self.assertRaises(op.MotionError):
+            op.prune(fb.ROOT, "ig_main", keep=3)
+        report = op.prune(fb.ROOT, "ig_main", keep=4)
+        self.assertEqual(report["keptReels"], ["done-4", "done-3", "done-2", "done-1"])
+        self.assertGreater(report["freedBytes"], 0)
+        for i in range(1, 5):
+            self.assertTrue((video_root / f"done-{i}/out/reel.mp4").is_file())
+            self.assertFalse((video_root / f"done-{i}/out/video.mp4").exists())
+            self.assertFalse((video_root / f"done-{i}/voice").exists())
+            self.assertFalse((video_root / f"done-{i}/stills2").exists())
+        self.assertFalse((video_root / "done-0/out/reel.mp4").exists())
+        self.assertTrue((video_root / "done-0/opuscar.json").is_file())
+        self.assertTrue((video_root / "done-0/index.html").is_file())
+        self.assertTrue((draft / "out/video.mp4").is_file())
+        self.assertTrue((other / "out/video.mp4").is_file())

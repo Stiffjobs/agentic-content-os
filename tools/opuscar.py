@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -178,6 +179,62 @@ def review(folder, profile):
                 reviewLayout=any(n >= 4 for n in matches))
 
 
+def _remove_path(target, root):
+    if not target.exists() or target.is_symlink():
+        return 0, 0
+    resolved = target.resolve()
+    if not resolved.is_relative_to(root):
+        return 0, 0
+    if target.is_file():
+        size = target.stat().st_size
+        target.unlink()
+        return 1, size
+    if target.is_dir():
+        size = sum(f.stat().st_size for f in target.rglob("*") if f.is_file() and not f.is_symlink())
+        shutil.rmtree(target)
+        return 1, size
+    return 0, 0
+
+
+def prune(root, profile, keep=4):
+    require(isinstance(keep, int) and keep >= 4, "Keep at least 4 completed Reels for composition review")
+    video_root = root.resolve() / "video"
+    done = []
+    if video_root.is_dir():
+        for path in video_root.glob("*/opuscar.json"):
+            folder = path.parent
+            reel = folder / "out/reel.mp4"
+            if path.is_symlink() or folder.is_symlink() or reel.is_symlink():
+                continue
+            if path.resolve() != path or not reel.is_file():
+                continue
+            meta = json.loads(path.read_text())
+            if meta.get("profile") == profile:
+                done.append((meta["created"], folder))
+    done.sort(reverse=True)
+    pruned, removed, freed = [], 0, 0
+    for idx, (_, folder) in enumerate(done):
+        base = folder.resolve()
+        targets = [folder / p for p in ("out/video.mp4", "out/mix.wav", "out/render-timing.json",
+                                        "out/bundle", "voice", "audio")]
+        targets += [p for p in folder.iterdir() if p.is_dir() and not p.is_symlink() and p.name.startswith("stills")]
+        if idx >= keep:
+            targets += [folder / p for p in ("out/reel.mp4", "out/frame0.png", "out/seg0.png")]
+        hit = 0
+        for target in targets:
+            count, size = _remove_path(target, base)
+            hit += count
+            removed += count
+            freed += size
+        out_dir = folder / "out"
+        if out_dir.is_dir() and not out_dir.is_symlink() and not any(out_dir.iterdir()):
+            out_dir.rmdir()
+        if hit:
+            pruned.append(folder.name)
+    return dict(profile=profile, keep=keep, keptReels=[f.name for _, f in done[:keep]],
+                prunedProjects=pruned, removedEntries=removed, freedBytes=freed)
+
+
 def project(root, name):
     require(re.fullmatch(r"[a-z][a-z0-9-]{0,63}", name), "Use a short lowercase project slug")
     folder = root.resolve() / "video" / name
@@ -252,6 +309,9 @@ def main():
     commands = cli.add_subparsers(dest="command", required=True)
     for name in ("install", "status", "catalog"):
         commands.add_parser(name)
+    prune_cmd = commands.add_parser("prune")
+    prune_cmd.add_argument("profile")
+    prune_cmd.add_argument("--keep", type=int, default=4)
     for name in ("start", "stills", "video", "finish"):
         sub = commands.add_parser(name)
         sub.add_argument("profile")
@@ -274,6 +334,11 @@ def main():
                 "Missing render dependencies. Run install")
         return dict(revision=REV, library=str(LIB), styles=len(styles),
                     categories=len({s["category"] for s in styles.values()}))
+    if args.command == "prune":
+        import feedback as fb
+        platform, _ = fb.profile_store(fb.config(), args.profile)
+        require(platform == "instagram", "Only for an authorized Instagram profile")
+        return prune(fb.ROOT, args.profile, args.keep)
     return production(args)
 
 
