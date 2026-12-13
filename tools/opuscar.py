@@ -12,6 +12,8 @@ import re
 import subprocess
 import sys
 
+import audio_timing
+
 REV = "439b98af08b04400f8fd8a8dd19cd773c0c96532"
 REMOTE = "https://github.com/lemomo-ai/lemo-opuscar.git"
 LIB = Path.home() / ".local/share/agentic-content-os/lemo-opuscar" / REV[:12]
@@ -220,20 +222,28 @@ def production(args):
         require(math.isfinite(args.cover) and args.cover >= 0, "Expected a valid cover time")
         out = folder / "out"
         require((out / "mix.wav").is_file(), "Supply the checked brand voice mix at out/mix.wav")
+        signature = audio_timing.run_gate(folder, args.fps, out/"video.mp4", args.bpm)
+        receipt = out / "render-timing.json"
+        require(receipt.is_file() and json.loads(receipt.read_text())["signature"] == signature,
+                "Audio stems, cues or render settings changed. Rerender the video first")
         subprocess.run(["sh", "core/render/mux.sh", str(out / "video.mp4"), str(out / "mix.wav"),
                         str(out / "reel.mp4"), str(args.fps), "0"], cwd=LIB, check=True)
+        sync = audio_timing.run_report(["verify", str(out/"reel.mp4"), str(out/"mix.wav"), "--fps", str(args.fps)])
         for frame, second in (("frame0", 0), ("seg0", args.cover)):
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(second), "-i", str(out / "reel.mp4"),
                             "-frames:v", "1", "-abort_on", "empty_output", str(out / (frame + ".png"))], check=True)
-        return dict(project=str(folder), output="out/reel.mp4", inspectionRequired=True,
+        return dict(project=str(folder), output="out/reel.mp4", audioSync=sync, inspectionRequired=True,
                     composition=review(folder, args.profile))
     if args.command == "stills":
         require(all(math.isfinite(t) and t >= 0 for t in args.times), "Expected valid still times")
         command = ["still.mjs", str(folder), "0", *map(str, args.times)]
     else:
+        signature = audio_timing.run_gate(folder, args.fps, bpm=args.bpm)
         command = ["video.mjs", str(folder), "--fps", str(args.fps), "--workers", "2"]
     subprocess.run(["node", "core/render/" + command[0], *command[1:], "--size", "1080x1920"],
                    cwd=LIB, check=True, env=dict(os.environ, LEMO_FETCH="0"))
+    if args.command == "video":
+        audio_timing.write_json(folder / "out/render-timing.json", dict(signature=signature))
     return dict(project=str(folder), style=slug, output="stills" if args.command == "stills" else "out/video.mp4")
 
 
@@ -251,7 +261,8 @@ def main():
         if name == "finish":
             sub.add_argument("--cover", type=float, required=True)
         if name in ("video", "finish"):
-            sub.add_argument("--fps", type=int, choices=(24, 25, 30, 60), default=24)
+            sub.add_argument("--fps", type=int, choices=audio_timing.FPS, default=24)
+            sub.add_argument("--bpm", type=float, help="Known score tempo for verification")
     args = cli.parse_args()
     if args.command == "install":
         install()
@@ -270,4 +281,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(main(), indent=2, ensure_ascii=False))
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
-        sys.exit(str(exc) if isinstance(exc, MotionError) else "Check local policy, project inputs and Opuscar installation")
+        sys.exit(str(exc) if isinstance(exc, (MotionError, audio_timing.TimingError)) else "Check local policy, project inputs and Opuscar installation")

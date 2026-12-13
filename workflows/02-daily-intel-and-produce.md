@@ -39,6 +39,7 @@ Step 3. Choose one test and run the tournament
 
 Step 4. Produce the selected format
 - If producing a 6-slide `1080x1350` visual carousel (skipped while Circuit Breaker is `TRIPPED`): follow `PLAYBOOK.md` Slide-1 Scroll-Stop Cover Standard (giant display hook, zero spoilers, topic-native brand color palette, optional zero-text non-photorealistic image-model accents blended seamlessly into bespoke inline SVG diagrams), render via `python3 tools/render_carousel.py <slide_dir>`, lint all HTML text, and visually inspect EVERY `.png` before uploading.
+- For every video, including local Remotion formats, follow [audio timing](audio.md). After TTS analyze aligned narration and music separately. Drive actual edit frames from audio-cues.json, repair sync errors, verify the export and retain the required listening review. Text-only models must not attest to having listened.
 - For voiced_reel use the selected action.motion, reserve with opuscar.py start, direct an original sequence, render and finish per animation.md. Resolve layout warnings and check the final voiced export. Keep the exact action for confirmation.
 - If producing a short-form video/Reel (skipped while Circuit Breaker is `TRIPPED`, max `1`/day/account): enforce Frame-0 `opacity: 1` optical vertical centering, visually inspect BOTH `frame0.png` and `seg0.png`, and listen-check voiceover audio before final render.
 - Where permitted by the local topic and format policy, for flagship `>= 18/20` videos, consider a companion 6-slide visual carousel offset by 12–16 hours.

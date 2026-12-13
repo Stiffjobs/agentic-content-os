@@ -98,16 +98,29 @@ class MotionReplay(unittest.TestCase):
 
     def test_render_invokes_library_with_external_project_and_vertical_frame(self):
         result = self.reserve(self.choose(), "test")
-        args = SimpleNamespace(profile="ig_main", project="test", command="video", fps=30)
+        args = SimpleNamespace(profile="ig_main", project="test", command="video", fps=30, bpm=None)
         with patch.object(op, "LIB", fb.ROOT), patch.object(op, "check_revision"), \
                 patch.object(op.subprocess, "run") as run:
             with self.assertRaises(op.MotionError):
                 op.production(args)
             for name in ("TREATMENT.md", "index.html"):
                 (fb.ROOT / "video/test" / name).write_text("fixture")
-            op.production(args)
+            with patch.object(op.audio_timing, "run_gate", side_effect=op.audio_timing.TimingError("off_grid")):
+                with self.assertRaises(op.audio_timing.TimingError):
+                    op.production(args)
+                run.assert_not_called()
+            with patch.object(op.audio_timing, "run_gate", return_value="verified") as gate:
+                op.production(args)
+                gate.assert_called_once()
             self.assertEqual(run.call_args.args[0][:3], ["node", "core/render/video.mjs", result["project"]])
             self.assertIn("1080x1920", run.call_args.args[0])
+            args.command, args.cover = "finish", .5
+            (fb.ROOT / "video/test/out/mix.wav").touch()
+            run.reset_mock()
+            with patch.object(op.audio_timing, "run_gate", return_value="changed"):
+                with self.assertRaisesRegex(op.MotionError, "Rerender"):
+                    op.production(args)
+                run.assert_not_called()
             args.command = "stills"
             args.times = [.5, 1.2]
             op.production(args)

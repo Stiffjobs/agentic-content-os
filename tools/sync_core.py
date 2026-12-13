@@ -22,6 +22,7 @@ JOURNAL = PRIVATE / "pending.json"
 SHARED = (
     "tools/content_core.py", "tools/creative_learning.py", "tools/feedback.py", "SKILL.md",
     "tools/test_creative_learning.py", "workflows/creative-tests.md",
+    "tools/audio_timing.py", "tools/test_audio_timing.py", "workflows/audio.md",
     "tools/opuscar.py", "tools/test_opuscar.py", "workflows/animation.md",
     "workflows/01-daily-signal-patrol.md", "workflows/02-daily-intel-and-produce.md",
     "workflows/03-weekly-browser-creative-sweep.md", "workflows/04-nightly-analytics-coach.md",
@@ -108,6 +109,8 @@ def test_tree(base, overlay):
         for name, data in overlay.items():
             atomic(stage / name, data)
         env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "TMPDIR") if k in os.environ}
+        from audio_timing import PYTHON
+        env["CONTENT_OS_AUDIO_TEST_PYTHON"] = str(PYTHON)
         env["HOME"] = tmp
         env["PYTHONUSERBASE"] = site.getuserbase()
         result = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools", "-v"],

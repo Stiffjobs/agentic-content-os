@@ -4,7 +4,7 @@
 
 ## 一次安裝，按需載入
 
-新機由維護者在母版執行 `python3 tools/opuscar.py install`。需要 Git、Node 20+、ffmpeg 7+、Python 3.11+ 或 uv。安裝指定版本和核心渲染套件。工作區執行 `python3 tools/opuscar.py status` 檢查版本和風格數量。排程不更新外部版本、不新增付費服務或授權。安裝失敗時記錄缺口，維持可執行的文字工作，不沿用上一支模板交差。
+新機由維護者在母版執行 `python3 tools/opuscar.py install`。需要 Git、Node 20+、ffmpeg 7+、Python 3.11+ 或 uv。安裝指定版本和核心渲染套件。另依[音訊流程](audio.md)安裝 librosa。工作區執行 `python3 tools/opuscar.py status` 檢查版本和風格數量。排程不更新外部版本、不新增付費服務或授權。安裝失敗時記錄缺口，維持可執行的文字工作，不沿用上一支模板交差。
 
 ## 先選動作，再選風格
 
@@ -20,6 +20,10 @@
 
 ```sh
 python3 tools/opuscar.py start KEY SLUG < pick.json
+# 先匯出已對齊時間軸的旁白與配樂分軌
+python3 tools/audio_timing.py map video/SLUG --fps 24
+# 由實際剪輯產生 audio-cues.json
+python3 tools/audio_timing.py check video/SLUG --fps 24
 python3 tools/opuscar.py stills KEY SLUG 0.5 2 4
 python3 tools/opuscar.py video KEY SLUG --fps 24
 python3 tools/opuscar.py finish KEY SLUG --fps 24 --cover 0.5
@@ -27,6 +31,7 @@ python3 tools/opuscar.py finish KEY SLUG --fps 24 --cover 0.5
 
 - 分步執行。start 重新檢查權限、斷路器及避重，建立 `video/SLUG/opuscar.json` 預留風格。不能覆蓋既有專案。已建好的專案直接接續。預留不計入實驗成效。
 - 從輸出的 library 讀 DIRECTOR.md、TECHNIQUE.md、core/README.md 和選中的 STYLE.md。只取創作及技術指引，沿用本地審批、安全和事實規範。先在專案寫 TREATMENT.md，記錄三種結構、選擇理由、各拍的實際證據、音畫時間與鏡頭。依品牌口播重新為 1080×1920 構圖，確保第一幀完整可讀。不要拉伸橫片或沿用上一支的場景元件。
+- 先讀[分軌和剪點對齊流程](audio.md)。用 audio-cues.json 控制實際動畫，video 和 finish 都會執行檢查。
 - 在專案寫原創 index.html。用 Canvas、SVG 或 WebGL 建立場景，資源由 /core/ 或 /node_modules/ 引用。設定 window.DUR 秒數，window.render(t) 可跳至任意時間重繪，字型及素材完成載入才把 window.READY 設為 true。讓動作講清楚因果。避免用整張圖的平移放大代替物件運動。
 - stills 自動加入第零秒，另傳各段關鍵秒數。逐張檢查靜音可讀性、裁切和動作，核對口播節奏與字幕。video 只產生無聲畫面。依品牌既有程序聽檢配音，在專案放好等長的 out/mix.wav，再用相同 fps 執行 finish。封面秒數取自真實影片。檢查 out/reel.mp4、out/frame0.png、out/seg0.png、各段圖和實際聲音。禁止上傳中間檔。
 - finish 取五幀與本帳號最近四個本地完成專案比對邊緣分布。至少四幀相似度達 0.94 時回傳 reviewLayout。標記後先暫停，並排檢查，重複就重做分鏡。未標記仍須人工看過動態和相鄰舊片。此檢查無法自行辨別所有視覺風格。
