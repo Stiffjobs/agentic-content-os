@@ -8,13 +8,24 @@
 
 單一素材可先執行 `python3 tools/audio_timing.py analyze TRACK --role music --fps 30`。純旁白改用 voice，成片或混音用 mix。分析單檔只輸出 JSON，不改原檔。專案的 PROJECT 代表 `video/SLUG`，下例以 24 fps 為例，實際可用 24、25、30、60。
 
-1. 依本地政策核准口播後合成。保留旁白 `out/voice.wav` 或既有 `audio/out/voiceover.wav`。有配樂時，從混音程式匯出加入人聲及音效前的 `out/music.wav`。保留剪輯後的速度、頭尾靜音和實際起點。各分軌以影片零秒起算。若使用程式生成伴奏，在相加前匯出 bed。最終混音使用 `out/mix.wav` 或 Remotion 既有的 `out/master_audio.wav`。兩套檔名同時存在時優先選前者，先排除舊檔。
+1. 依本地政策核准口播後，按[口播合成](#口播合成)產生旁白。保留旁白 `out/voice.wav` 或既有 `audio/out/voiceover.wav`。有配樂時，從混音程式匯出加入人聲及音效前的 `out/music.wav`。保留剪輯後的速度、頭尾靜音和實際起點。各分軌以影片零秒起算。若使用程式生成伴奏，在相加前匯出 bed。最終混音使用 `out/mix.wav` 或 Remotion 既有的 `out/master_audio.wav`。兩套檔名同時存在時優先選前者，先排除舊檔。
 2. 執行 `python3 tools/audio_timing.py map PROJECT --fps 24`。閱讀 `PROJECT/out/audio-map.json` 的 tracks。已知編曲速度才加 `--bpm 120`，用於比對而非強迫套用。從 map、check 到 Opuscar video、finish 都沿用同一設定。
 3. 在 `PROJECT/audio-cues.json` 寫下實際剪點、轉場落點、字卡揭露和動作重音。從第 0 幀起算，記錄動作落地幀。讓渲染程式直接讀這份檔案，或由同一份時間軸匯出。Opuscar 可在 READY 前載入，Remotion 可從專案匯入或由各段 startFrame 和動效偏移量產生。不要另寫一份只為通過檢查的時間表。
 
 ```json
 {"fps":24,"events":[{"frame":6,"sync":"beat"},{"frame":18,"sync":"accent"},{"frame":40,"sync":"pause"},{"frame":52,"sync":"phrase"},{"frame":64,"sync":"free"}]}
 ```
+
+## 口播合成
+
+共用預設的語音合成是 [ElevenLabs](https://elevenlabs.io)，用 `npx -y @elevenlabs/cli@latest` 呼叫，模型 `eleven_v4`。聲音代號、語言代碼和語速記在各品牌的 PLAYBOOK，不跨品牌共用。品牌另有核准的合成來源時依本地規定。
+
+- 金鑰由維護者在工作區執行 `npx -y @elevenlabs/cli@latest onboard init` 寫入 `.env` 的 `ELEVENLABS_API_KEY`。`.env` 必須列在 `.gitignore`。不要開啟、列印或貼出金鑰，用 `onboard check --env-path .env` 驗證。排程不執行登入，缺金鑰就停在待審。
+- 整段口播一次合成，用 `text-to-speech convert_with_timestamps --voice-id ID --model-id eleven_v4 --language-code LANG --text SCRIPT`。不要逐句合成再拼接。輸出轉成 `out/voice.wav`，檔頭靜音保留原樣。
+- 合成後執行 `forced-alignment create --file VOICE.mp3 --text SCRIPT`，取每句第一個字的開始時間作為 phrase 剪點。合成引擎回傳的時間戳以 0.04 秒為一格，單句可能偏 0.2 秒，只當第二讀數。兩者相差超過 3 幀的句子列入聽檢。
+- 換聲音或重新合成後每句長度都會變。用新的對齊結果重排畫面、音效和配樂段落並重新渲染，不沿用舊時間軸，也不靠拉伸音檔去湊。
+- 試新聲音時先用同一段開場台詞各合成一小段，選定後才合成整支。每次合成都計額度，試聽檔放在專案的 `voice/samples/`，不上傳。
+- 下方的 map、check 和 verify 照常執行。對齊只說明字詞落在哪裡，咬字、外文詞讀法和語氣仍須聽檢。
 
 ## 選剪點
 
