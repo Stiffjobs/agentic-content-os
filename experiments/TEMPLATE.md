@@ -14,7 +14,9 @@
 ## 2. Exact Assets & Tracking
 - **Draft Files:** `../drafts/...`
 - **UTM URL:** `https://<domain>/<route>?utm_source=<platform>&utm_medium=organic&utm_campaign=exp_<nnn>&utm_content=<slug>`
-- **Published Post IDs:** *(fill after publishing)*
+- **Local tracking:** <profile key, action class and original timestamp>
+- **Comparison:** <control, one changed factor, held context, minimum independent days>
+- **Rollback:** <signal to restore control and when to review>
 
 ## 3. Pre-Registered Decision Rules
 - **Success Criteria (`WON`):** `<concrete thresholds for leading + downstream conversion>`

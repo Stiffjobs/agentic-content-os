@@ -2,6 +2,7 @@
 """Unit & integration tests for Agentic Content OS starter kit tools."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import shutil
 import tempfile
@@ -106,6 +107,22 @@ class TestAgenticContentOS(unittest.TestCase):
             self.assertEqual(st2["arms"]["channels"]["threads_carousel"]["status"], "GRAVEYARD")
             self.assertIn("exp_001", graveyard_path.read_text(encoding="utf-8"))
 
+    def test_replaying_one_win_cannot_prove_an_arm(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / "arms.json"
+            shutil.copy(policy_engine.DEFAULT_STATE_PATH, state)
+            history = root / "history.jsonl"
+            args = ["exp_001", "WON", "sample", 400, 1, 0, 0, False, state, root / "graveyard", history]
+            for _ in range(2):
+                self.assertEqual(policy_engine.cmd_grade(*args), 0)
+            arm = policy_engine.load_state(state)["arms"]["channels"]["threads_carousel"]
+            self.assertEqual((arm["trials"], arm["status"]), (1, "EXPLORE"))
+            self.assertEqual(len(history.read_text().splitlines()), 1)
+            args[1] = "KILLED"
+            self.assertNotEqual(policy_engine.cmd_grade(*args), 0)
+            self.assertFalse((root / "graveyard").exists())
+
     def test_zero_pii_guard_rejects_emails(self) -> None:
         with self.assertRaises(ValueError):
             policy_engine.check_zero_pii("Contact alice@example.com for details", "test")
@@ -123,12 +140,13 @@ class TestAgenticContentOS(unittest.TestCase):
 
             st = json.loads(state_path.read_text(encoding="utf-8"))
             st["arms"]["channels"]["threads_carousel"].update({"status": "PROVEN", "wins": 2, "trials": 2, "consecutiveDeclines": 0})
-            state_path.write_text(json.dumps(st), encoding="utf-8")
 
-            # Two ITERATE verdicts without activations should NOT yet mark PROVEN arm FATIGUED (requires >= 3)
-            for _ in range(2):
+            # Two independent ITERATE verdicts without activations should NOT yet mark PROVEN arm FATIGUED (requires >= 3)
+            st["experiments"]["exp_002"] = st["experiments"]["exp_001"].copy()
+            state_path.write_text(json.dumps(st), encoding="utf-8")
+            for exp_id in ("exp_001", "exp_002"):
                 policy_engine.cmd_grade(
-                    exp_id="exp_001",
+                    exp_id=exp_id,
                     verdict="ITERATE",
                     learning="Partial leading signal, refining CTA",
                     impressions=450,
@@ -141,6 +159,7 @@ class TestAgenticContentOS(unittest.TestCase):
                     history_path=history_path,
                 )
             st_after = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st_after["arms"]["channels"]["threads_carousel"]["trials"], 4)
             self.assertEqual(st_after["arms"]["channels"]["threads_carousel"]["status"], "PROVEN")
 
     def test_lint_copy_tw_allowed_phrases_masks_false_positives(self) -> None:
@@ -310,12 +329,13 @@ class TestAgenticContentOS(unittest.TestCase):
             self.assertTrue(policy_engine.is_breaker_active(st2))
             self.assertIsNotNone(st2["circuitBreaker"]["resumeHeavyAfter"])
 
-            # Reset restores ARMED
+            # Reset requires evidence after the full pause.
             rc3 = policy_engine.cmd_breaker(
                 zero_engagement_streak=None,
                 zero_growth_days=None,
                 reset=True,
                 reason="Lightweight probe earned 4 replies and 1 DM",
+                now=dt.datetime.fromisoformat(st2["circuitBreaker"]["resumeHeavyAfter"]),
                 state_path=state_path,
                 history_path=history_path,
             )

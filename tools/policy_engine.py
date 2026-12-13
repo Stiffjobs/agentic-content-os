@@ -25,6 +25,9 @@ Design goals:
 from __future__ import annotations
 
 import argparse
+
+from content_core import (get_breaker_config, is_breaker_active, is_in_cooldown,
+                          run_breaker, score_arm, update_arm)
 import datetime as dt
 import glob
 import json
@@ -78,53 +81,6 @@ def append_history(entry: dict[str, Any], history_path: Path = DEFAULT_HISTORY_P
         f.write(line + "\n")
 
 
-def is_in_cooldown(arm: dict[str, Any], as_of: dt.date) -> bool:
-    cooldown = arm.get("cooldownUntil")
-    if not cooldown:
-        return False
-    try:
-        return dt.date.fromisoformat(cooldown) > as_of
-    except ValueError:
-        return False
-
-
-def score_arm(arm: dict[str, Any], total_dim_trials: int, ucb_weight: float, as_of: dt.date) -> dict[str, Any]:
-    """Compute Exploit (Beta posterior + reward) and Explore (UCB) scores."""
-    trials = max(0, int(arm.get("trials", 0)))
-    wins = max(0, int(arm.get("wins", 0)))
-    iterates = max(0, int(arm.get("iterates", 0)))
-    kills = max(0, int(arm.get("kills", 0)))
-    reward_sum = float(arm.get("rewardSum", 0.0))
-
-    alpha = 1.0 + wins + 0.4 * iterates
-    beta = 1.0 + kills + 0.6 * iterates
-    win_rate_mean = alpha / (alpha + beta)
-
-    avg_reward = reward_sum / trials if trials > 0 else 0.0
-    reward_signal = 1.0 - math.exp(-avg_reward / 6.0) if avg_reward > 0 else 0.0
-    exploit_score = 0.55 * win_rate_mean + 0.45 * reward_signal
-
-    effective_total = max(2, total_dim_trials + 1)
-    explore_bonus = ucb_weight * math.sqrt(math.log(effective_total) / (trials + 1.0))
-
-    in_cooldown = is_in_cooldown(arm, as_of)
-    fatigued = arm.get("status") == "FATIGUED"
-    if in_cooldown:
-        exploit_score *= 0.1
-        explore_bonus *= 0.1
-    elif fatigued:
-        exploit_score *= 0.85
-
-    return {
-        "exploit": round(exploit_score, 3),
-        "explore": round(exploit_score + explore_bonus, 3),
-        "winRateMean": round(win_rate_mean, 3),
-        "trials": trials,
-        "status": arm.get("status", "EXPLORE"),
-        "inCooldown": in_cooldown,
-    }
-
-
 def cmd_validate(state_path: Path) -> int:
     state = load_state(state_path)
     check_zero_pii(state_path.read_text(encoding="utf-8"), str(state_path))
@@ -164,35 +120,6 @@ def cmd_validate(state_path: Path) -> int:
     return 0
 
 
-def get_breaker_config(state: dict[str, Any]) -> dict[str, int]:
-    raw = state.get("policyConfig", {}).get("circuitBreaker", {})
-    return {
-        "consecutiveZeroEngagementPosts": int(raw.get("consecutiveZeroEngagementPosts", 3)),
-        "zeroGrowthDays": int(raw.get("zeroGrowthDays", 5)),
-        "pauseHeavyProductionHours": int(raw.get("pauseHeavyProductionHours", 48)),
-        "earlyWarnMinViews": int(raw.get("earlyWarnMinViews", 80)),
-    }
-
-
-def is_breaker_active(state: dict[str, Any], now: dt.datetime | None = None) -> bool:
-    cb = state.get("circuitBreaker")
-    if not isinstance(cb, dict) or cb.get("status") != "TRIPPED":
-        return False
-    resume = cb.get("resumeHeavyAfter")
-    if not resume:
-        return True
-    try:
-        ref = now or dt.datetime.now(dt.timezone.utc)
-        resume_dt = dt.datetime.fromisoformat(resume)
-        if resume_dt.tzinfo is None:
-            resume_dt = resume_dt.replace(tzinfo=dt.timezone.utc)
-        if ref.tzinfo is None:
-            ref = ref.replace(tzinfo=dt.timezone.utc)
-        return resume_dt > ref
-    except ValueError:
-        return True
-
-
 def cmd_breaker(
     zero_engagement_streak: int | None,
     zero_growth_days: int | None,
@@ -202,98 +129,8 @@ def cmd_breaker(
     history_path: Path,
     now: dt.datetime | None = None,
 ) -> int:
-    ref = now or dt.datetime.now(dt.timezone.utc)
-    if ref.tzinfo is None:
-        ref = ref.replace(tzinfo=dt.timezone.utc)
-    if reason:
-        check_zero_pii(reason, "circuit breaker reason")
-
-    state = load_state(state_path)
-    cfg = get_breaker_config(state)
-    cb = state.setdefault(
-        "circuitBreaker",
-        {
-            "status": "ARMED",
-            "trippedAt": None,
-            "resumeHeavyAfter": None,
-            "reason": None,
-            "consecutiveZeroEngagement": 0,
-            "consecutiveZeroGrowthDays": 0,
-        },
-    )
-
-    if reset:
-        cb["status"] = "ARMED"
-        cb["trippedAt"] = None
-        cb["resumeHeavyAfter"] = None
-        cb["reason"] = reason or "Reset after lightweight probe earned real engagement"
-        cb["consecutiveZeroEngagement"] = 0
-        cb["consecutiveZeroGrowthDays"] = 0
-        state["updatedAt"] = today_iso(ref.date())
-        save_state(state, state_path)
-        append_history(
-            {
-                "timestamp": ref.isoformat(),
-                "action": "circuit_breaker_reset",
-                "reason": cb["reason"],
-            },
-            history_path=history_path,
-        )
-        print(f"CIRCUIT BREAKER ARMED: {cb['reason']}")
-        return 0
-
-    ze = int(zero_engagement_streak) if zero_engagement_streak is not None else int(cb.get("consecutiveZeroEngagement", 0))
-    zg = int(zero_growth_days) if zero_growth_days is not None else int(cb.get("consecutiveZeroGrowthDays", 0))
-    cb["consecutiveZeroEngagement"] = max(0, ze)
-    cb["consecutiveZeroGrowthDays"] = max(0, zg)
-
-    triggers: list[str] = []
-    if ze >= cfg["consecutiveZeroEngagementPosts"]:
-        triggers.append(f"{ze} consecutive zero-engagement posts (limit={cfg['consecutiveZeroEngagementPosts']})")
-    if zg >= cfg["zeroGrowthDays"]:
-        triggers.append(f"{zg} consecutive zero-growth days (limit={cfg['zeroGrowthDays']})")
-
-    if triggers:
-        pause_hrs = cfg["pauseHeavyProductionHours"]
-        resume_after = (ref + dt.timedelta(hours=pause_hrs)).isoformat(timespec="seconds")
-        trip_reason = reason or "; ".join(triggers)
-        cb["status"] = "TRIPPED"
-        cb["trippedAt"] = ref.isoformat(timespec="seconds")
-        cb["resumeHeavyAfter"] = resume_after
-        cb["reason"] = trip_reason
-        state["updatedAt"] = today_iso(ref.date())
-        save_state(state, state_path)
-        append_history(
-            {
-                "timestamp": ref.isoformat(),
-                "action": "circuit_breaker_tripped",
-                "consecutiveZeroEngagement": ze,
-                "consecutiveZeroGrowthDays": zg,
-                "resumeHeavyAfter": resume_after,
-                "reason": trip_reason,
-            },
-            history_path=history_path,
-        )
-        print(
-            f"[CIRCUIT BREAKER TRIPPED] {trip_reason}. "
-            f"Pause heavy carousels/videos until {resume_after}; switch to lightweight rapid A/B probes."
-        )
-        return 0
-
-    if cb.get("status") == "TRIPPED" and not is_breaker_active(state, now=ref):
-        cb["status"] = "ARMED"
-        cb["trippedAt"] = None
-        cb["resumeHeavyAfter"] = None
-        cb["reason"] = "Pause window elapsed"
-
-    state["updatedAt"] = today_iso(ref.date())
-    save_state(state, state_path)
-    print(
-        f"CIRCUIT BREAKER {cb['status']} "
-        f"(zero_engagement_streak={ze}/{cfg['consecutiveZeroEngagementPosts']}, "
-        f"zero_growth_days={zg}/{cfg['zeroGrowthDays']})"
-    )
-    return 0
+    return run_breaker(sys.modules[__name__], zero_engagement_streak, zero_growth_days,
+                       reset, reason, state_path, history_path, now)
 
 
 def cmd_status(state_path: Path, as_of: dt.date | None = None) -> int:
@@ -355,8 +192,7 @@ def cmd_status(state_path: Path, as_of: dt.date | None = None) -> int:
         total_trials = sum(int(a.get("trials", 0)) for a in dim_arms.values())
         scored = [(k, a, score_arm(a, total_trials, ucb_w, as_of_date)) for k, a in dim_arms.items()]
         tested = [s for s in scored if s[2]["trials"] > 0 and not s[2]["inCooldown"]]
-        exploit_pool = tested if tested else scored
-        top_exploit = sorted(exploit_pool, key=lambda x: -x[2]["exploit"])[:2]
+        top_exploit = sorted(tested, key=lambda x: -x[2]["exploit"])[:2]
         top_explore = sorted([s for s in scored if not s[2]["inCooldown"]], key=lambda x: -x[2]["explore"])[:2]
         print(f"\n[{dim}]")
         print("  Top EXPLOIT: " + ", ".join(f"{k} ({s['exploit']}, {s['status']}, n={s['trials']})" for k, _, s in top_exploit))
@@ -409,7 +245,7 @@ def cmd_grade(
         return 1
 
     exp = experiments[exp_id]
-    obs = exp.setdefault("observed", {})
+    obs = dict(exp.get("observed", {}))
     if impressions is not None:
         obs["impressions"] = impressions
     if clicks is not None:
@@ -443,6 +279,14 @@ def cmd_grade(
             f"(>= {early_warn_min}) with zero total engagement — bypassing Small-N guard."
         )
 
+    previous = exp.get("verdict")
+    if previous == effective_verdict and obs == exp.get("observed") and learning == exp.get("learning"):
+        print(f"UNCHANGED {exp_id} => {previous}")
+        return 0
+    if previous and previous != "INCONCLUSIVE":
+        print("Already graded. Register a new experiment for another trial.", file=sys.stderr)
+        return 1
+    exp["observed"] = obs
     cfg = state["policyConfig"]
     rw = cfg["rewardWeights"]
     cooldown_days = int(cfg.get("cooldownDaysOnKill", 30))
@@ -462,36 +306,9 @@ def cmd_grade(
         for arm_key in arm_keys:
             arm = state["arms"][dim][arm_key]
             affected_arms.append(f"{dim}:{arm_key}")
-            if effective_verdict == "INCONCLUSIVE":
-                arm["starved"] = int(arm.get("starved", 0)) + 1
-                continue
-
-            arm["trials"] = int(arm.get("trials", 0)) + 1
-            arm["rewardSum"] = round(float(arm.get("rewardSum", 0.0)) + reward, 3)
-
-            if effective_verdict == "WON":
-                arm["wins"] = int(arm.get("wins", 0)) + 1
-                arm["consecutiveDeclines"] = 0
-                arm["cooldownUntil"] = None
-                if arm["wins"] >= 2 or int(obs.get("conversions", 0)) >= 1:
-                    arm["status"] = "PROVEN"
-            elif effective_verdict == "ITERATE":
-                arm["iterates"] = int(arm.get("iterates", 0)) + 1
-                has_downstream = int(obs.get("activations", 0)) > 0 or int(obs.get("conversions", 0)) > 0
-                if has_downstream:
-                    arm["consecutiveDeclines"] = 0
-                else:
-                    arm["consecutiveDeclines"] = int(arm.get("consecutiveDeclines", 0)) + 1
-                    if arm["consecutiveDeclines"] >= max(3, fatigue_limit + 1) and arm.get("status") == "PROVEN":
-                        arm["status"] = "FATIGUED"
-            elif effective_verdict == "KILLED":
-                arm["kills"] = int(arm.get("kills", 0)) + 1
-                arm["consecutiveDeclines"] = int(arm.get("consecutiveDeclines", 0)) + 1
-                if arm["kills"] > int(arm.get("wins", 0)):
-                    arm["status"] = "GRAVEYARD"
-                    arm["cooldownUntil"] = cooldown_until
-                elif arm["consecutiveDeclines"] >= fatigue_limit:
-                    arm["status"] = "FATIGUED"
+            update_arm(arm, previous, effective_verdict, reward,
+                       int(obs.get("activations", 0)), int(obs.get("conversions", 0)),
+                       fatigue_limit, cooldown_until)
 
     exp["status"] = effective_verdict
     exp["verdict"] = effective_verdict

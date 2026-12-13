@@ -1,53 +1,43 @@
-# Workflow 04: Nightly Analytics Coach (Real-to-Sim Inner Loop)
+# Workflow 04. Nightly analytics coach
 
-- **Recommended Cadence:** Daily evening (e.g., `22:00` local time)
-- **Autonomy:** `L0` read-only pull + local ledger sync (no publishing)
+Run at L0. Read `HOOK_LAB.md` active directives, `AGENTS.md`, `GRAVEYARD.md` and [the feedback protocol](../PLAYBOOK.md). Do not publish.
 
----
+## 1. Reconcile every confirmed action
 
-## Prompt to Give Your Local Agent
+- Run `python3 tools/feedback.py plan KEY` per active profile. Query recent posts, sent replies, incoming comments and delivery failures. Check the last 72 hours plus older pending items. Match by original timestamp and type against native history. Backfill confirmed sends that missed recording, including scheduled posts and approved replies. If the match is ambiguous, flag it and leave it pending.
+- Collect cumulative 24-hour and 48-hour outcomes for cold replies, own comments, follow-ups and posts. Use the same observation window on both sides. Use time-filtered events or a saved snapshot. If only a later lifetime total is available, label the gap in `METRICS.md` and exclude it. Never guess missing responses, attribution or exposure.
+- Record the snapshots. Rerun `plan KEY`. Check the count of matured actions against the source. Reconcile duplicates or incorrect tags against the original evidence before `--correct`. Include quiet posts and replies. Update the publication log in `HOOK_LAB.md` for posts.
 
-```text
-Run Workflow 04 (Nightly Analytics Coach) following AGENTS.md, HOOK_LAB.md, and GRAVEYARD.md.
+## 2. Diagnose the failure before changing the test
 
-Step 1 — Pull 24h & 48h Post Telemetry:
-- Query real post metrics (`views`, `reach`, `likes`, `external replies`, `saves`, `shares`, `DM triggers`, `UTM clicks`) across all allowlisted profiles for posts published in the last 72 hours.
-- Also check if any scheduled follow-up reply or DM automation failed silently and flag it immediately.
+Apply the early warnings and breaker in AGENTS.md immediately, including the 12-hour reach check. Count the actual consecutive flagship and zero-growth streaks. Run `python3 tools/policy_engine.py breaker --zero-engagement-streak N --zero-growth-days M`. Wait for the full pause and require verified probe recovery before a reset.
 
-Step 2 — Update `HOOK_LAB.md` & Run 24h Early-Warning + Circuit Breaker Check:
-- Update the Active Hook Performance Log (Section 3) with fresh numbers.
-- For posts that have crossed the `48h` finalization window, assign an objective verdict (`HIT`, `ITERATE`, or `FLOP`) based on your channel benchmarks (reach, shares/saves, DM triggers, UTM clicks).
-- **MANDATORY 24h Early-Warning Diagnosis (Do NOT wait 48h to react!):** Flag any of the following tonight:
-  1. Any post `>= 80` views with `0` likes, `0` external replies, `0` shares, and `0` DM triggers;
-  2. Any post `>= 12h` old stuck at `< 20` views (e.g., same-day cannibalization);
-  3. Consecutive posts repeating the same opening word/phrase OR collapsing into the same hook family (e.g., repeated `imperative_stop` openers across consecutive posts);
-  4. Topics failing the Target-Buyer Wallet Test;
-  5. `0` author replies on yesterday's Community Patrol batch;
-  6. `0` net new followers across 48h+.
-- **Run the Hard Circuit Breaker:** Count consecutive zero-engagement flagship posts (`N`) and consecutive zero-growth days (`M`, zero new followers AND zero DMs/conversions), then execute:
-  ```bash
-  python3 tools/policy_engine.py breaker --zero-engagement-streak <N> --zero-growth-days <M>
-  ```
-  (If the breaker was previously `TRIPPED` and a lightweight probe just earned real replies, saves, or DMs, reset it via `python3 tools/policy_engine.py breaker --reset --reason "<what hit>"`.)
+| Observation | Next test or repair |
+|---|---|
+| Missing tracking, reply delivery or attribution | Fix the measurement or delivery path. Keep the outcome unknown until verified. |
+| Few eligible threads per scan | Change the search intent with topic and audience fixed. |
+| No author responses in a measured patrol batch | Compare target freshness or audience first. Check whether the advice fit the original question. |
+| Good prospects but generic responses | Replace one reply style or closing question. Check qualified conversations per send. |
+| Late cold replies go quiet or earn complaints | Use the new ceiling. Review negative responses before resuming. Keep support separate. |
+| Low reach after 12 hours | Test timing or spacing. Leave the hook ungraded when exposure is too low. |
+| Adequate exposure, no external action, repeated openings or wrong buyer | Change the opening, or discard the off-buyer topic. Hold the other factors steady. |
+| Replies without a next step or no follower growth for 48 hours | Check the audience, offer and conversion path. Test one bottleneck. |
 
-Step 3 — Close the Real-to-Sim Loop (`log-outcome`):
-- For every newly finalized `48h+` `HIT` or `FLOP` not yet recorded in `state/creative_eval_gold.json`, run:
-  ```bash
-  python3 tools/eval_creative.py log-outcome \
-    --id <unique_slug> \
-    --file <path_to_draft.md> \
-    --platform <threads|ig_reel|ig_carousel> \
-    --account <official|secondary> \
-    --verdict <HIT|FLOP> \
-    --views <N> --reach <N> --likes <N> --external-replies <N> \
-    --saves <N> --shares <N> --dm-triggers <N> --utm-clicks <N> \
-    --post-id <id> --levers "<HL-XX>" --notes "<1-sentence why>"
-  ```
-- Verify zero PII was written.
+## 3. Recheck yesterday's decision
 
-Step 4 — Mutate SSOT Directives Directly (NEVER Leave Advice Only in Chat):
-- Identify the clearest pattern separating winners from losers (format fatigue, off-ICP topic drift, opener monotony, same-day cannibalization, or visual Frame-0 lift).
-- **Directly rewrite `HOOK_LAB.md` Section 0 (`## 0. Active Strategy Directives`)** with binding rules + current Circuit Breaker status so tomorrow's isolated `Workflow 01` & `Workflow 02` sessions automatically adapt without human nudging.
-- If a clear anti-pattern caused a flop, append it directly to `GRAVEYARD.md` with a cooldown window.
-- Also append a crisp 3-line summary to `HOOK_LAB.md` Section 4 and commit all updated ledgers.
+Run `plan KEY --rank` on yesterday's control and challenger with the newly matured results. Compare actual denominators, qualified actions, measured conversions and negatives. Record one verdict per test in the local decision log. Keep collecting if exposure, independent days or attribution are missing. If the challenger repeatedly loses on comparable opportunities, restore the control and choose a different single change. If both lose, test a new audience need. A bad outcome requires a diagnosis. A single weak observation cannot justify a permanent ban.
+
+Rewrite the current row per profile and activity in `HOOK_LAB.md` active directives. Include the evidence, one change, what stays fixed, review time and rollback condition. Update the breaker status. Keep unresolved tests across sessions. Record confirmed recurring failures in `GRAVEYARD.md` with scope, expiry and the condition for reopening. Review the live queue for conflicts and pass changes to workflow 02.
+
+## 4. Calibrate the copy scorer
+
+Use observed 48-hour benchmarks to grade adequately exposed posts. Send finalized HIT and FLOP examples with complete metrics to the separate copy benchmark once per local slug. Keep ITERATE actions in feedback. Exclude unmeasured fields from claims. Avoid raw account or audience identifiers.
+
+```sh
+python3 tools/eval_creative.py log-outcome --id LOCAL_SLUG --file DRAFT \
+  --platform PLATFORM --account official --verdict VERDICT --date PUBLISH_DATE \
+  --views N --reach N --likes N --external-replies N --saves N --shares N \
+  --dm-triggers N --utm-clicks N --levers LOCAL_LEVER
 ```
+
+Finish with the change in the primary metric, known gaps, tested reversals and tomorrow's decisions. Keep the local feedback store out of version control.

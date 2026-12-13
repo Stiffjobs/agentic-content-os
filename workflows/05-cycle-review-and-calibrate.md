@@ -15,7 +15,7 @@ Step 1 — Funnel & Attribution Snapshot (Zero PII):
 - Update `METRICS.md` and `state/arms.json` (`northStar.baseline`, `goal.currentNewConversions`, `funnelBottlenecks`).
 
 Step 2 — Grade All Due Experiments (`policy_engine.py`):
-- For each experiment in `state/arms.json` whose `reviewDate <= today`:
+- For each experiment in `state/arms.json` still running whose `reviewDate <= today`:
   - Compare observed results against its pre-registered Decision Rules in `experiments/exp-NNN-*.md`.
   - Run:
     ```bash
@@ -24,8 +24,9 @@ Step 2 — Grade All Due Experiments (`policy_engine.py`):
       --learning "<concise causal takeaway>" \
       --impressions <N> --clicks <N> --activations <N> --conversions <N>
     ```
+  - Where the brand CLI uses `--paid`, use that flag for attributed paid conversions. Use `--zero-engagement` only if supported by the local CLI.
   - Respect the Small-N Starved Guard: pass `--zero-engagement` ONLY when an experiment hit `>= earlyWarnMinViews` (default `80`) with literally zero likes/replies/shares/clicks/activations/conversions, and reserve `--force` for structurally broken formats.
-  - Review Circuit Breaker trips in `state/policy_history.jsonl` and ensure `HOOK_LAB.md` Section 0 (`Active Strategy Directives`) stays lean and reflects current cycle winners.
+  - Review Circuit Breaker trips in `state/policy_history.jsonl` and ensure the active directives in `HOOK_LAB.md` stays lean and reflects current cycle winners.
   - Verify killed experiments were appended to `GRAVEYARD.md` with a 30-day cooldown.
 - Run `python3 tools/policy_engine.py validate` and `python3 tools/policy_engine.py status`.
 
@@ -37,9 +38,11 @@ Step 3 — Real-to-Sim Creative Simulator Drift Check (`eval_creative.py calibra
   1. Read every misclassified `HIT vs FLOP` pair carefully.
   2. Diagnose what changed in real audience response (e.g., a previously winning format fatigued, or a new visual/topic pattern broke out).
   3. **Anti-Overfit Rule:** NEVER hard-code single-post regex hacks just to push calibration above 80%. Only adjust general structural rules in `config.json` / `tools/eval_creative.py`, and remember deterministic text scores cannot see visual cover quality or topic breadth (pair with `--llm-judge` and visual PNG inspection).
-  4. Re-run `python3 tools/eval_creative.py calibrate --write` and unit tests until accuracy returns >= 80%.
+  4. Recheck on a later held-out cohort. Report pair count, coverage and unresolved drift. Keep a change only if it also improves future decisions. Never repeatedly tune on the same examples to clear a threshold.
 
 Step 4 — Context Hygiene & Plan Next 70/30 Exploit/Explore Cycle:
+- Revisit each decision in `HOOK_LAB.md` active directives against the following cohort. Separate cold, own and warm replies. Compare qualified actions per send, marginal yield of later replies and attributed conversions per post. Revert losses. Mark sparse or confounded tests inconclusive. Keep the change and its rollback rule only when fresh evidence supports it.
+- For a recurring execution error, reproduce it in an isolated fixture, fix the owning rule or tool and run `python3 -m unittest discover -s tools`. Never relax the approval or pre-flight gates.
 - **Archive Old Logs:** Move `HOOK_LAB.md` and `METRICS.md` rows older than 7–14 days into `archive/` so active context stays lean (<60 KB total).
 - Respect `[ATTRIBUTION WARNING]` in `policy_engine.py status`: if downstream activations/conversions are 0 across experiments, prioritize fixing your product/PLG conversion bottleneck before over-optimizing top-of-funnel social copy.
 - Update `HYPOTHESES.md` with newly graded verdicts and next ICE-ranked priorities.

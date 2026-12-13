@@ -15,3 +15,5 @@ drafts/*.md
 drafts/organic/
 drafts/cycle-*/
 !drafts/examples/
+state/feedback-*.sqlite3*
+.audit/

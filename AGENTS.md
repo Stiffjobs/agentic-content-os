@@ -1,12 +1,15 @@
 # Agent Operating Manual (`AGENTS.md`)
 
+Use this repository as the canonical starter. Shared releases are defined in [SYNC.md](./SYNC.md). Test changes to the common code, skill and workflows here. Keep account policies and live state inside their own workspaces. A desktop template mirror is a consumer. Make shared edits in the independent source repository.
+
+
 > Read this file before executing any research, copywriting, design, verification, or publishing workflow in this repository. All brand-specific parameters live in [`config.json`](./config.json) and [`PLAYBOOK.md`](./PLAYBOOK.md).
 
 ---
 
 ## 1. North-Star Objective & Core Loop
 
-- **Single North-Star Metric:** Defined in `config.json` (`northStar.metric`) and `METRICS.md`. Every hypothesis, post, and experiment must trace back to moving this metric—not vanity impressions alone.
+- **Single North-Star Metric:** Defined in `config.json` (`northStar.metric`) and `METRICS.md`. Tie every test to the configured metric. Use [the feedback protocol](./PLAYBOOK.md#7-feedback-protocol) in every operating cycle. Run `python3 tools/feedback.py plan KEY` per active profile before choosing work. Record confirmed actions and observed outcomes. Keep test data in temporary workspaces.
 - **Operate Proactively:** Do not wait passively for content ideas. Run independent signal search (`intel/SOURCES.md`), analyze real performance deltas (`HOOK_LAB.md`), grade experiments (`tools/policy_engine.py`), prune losers (`GRAVEYARD.md`), and rebalance the live queue every cycle.
 - **Never Repeat Graveyarded Tactics:** Before drafting or scheduling anything, check [`GRAVEYARD.md`](./GRAVEYARD.md) and `state/arms.json` cooldowns. Never reuse an active anti-pattern unless an explicit structural change justifies reopening it after cooldown expiry.
 
@@ -14,7 +17,7 @@
 
 ## 2. Tiered Autonomy Governance (L0 / L1 / L2)
 
-Configure which channels belong to each tier in `config.json` (`autonomy`).
+Configure which channels belong to each tier in `config.json` (`allowlistedProfiles[].autonomy`).
 
 | Tier | Scope | Allowed Actions |
 |---|---|---|
@@ -56,9 +59,9 @@ No draft may be staged for approval or scheduled via L2 until ALL 6 checks pass:
 3. **Offline Creative Simulator, Context-Matched Hook Diversity & Tournament Gate:**
    - For new hooks/flagship posts, generate **3–6 distinct candidate variants spanning `>= 3` different hook families** (`HOOK_LAB.md` Context → Hook Family Matrix — zero repeated opener stems or overused hook families across candidates or recent 3 posts) and pass `--scenario <launch|myth|teardown|workflow|safety_trap|story>`:
      ```bash
-     python3 tools/eval_creative.py tournament <variants.md> --scenario <scenario> --top 2 [--llm-judge]
+     python3 tools/eval_creative.py tournament <variants.md> --scenario <scenario> --format <format> --feedback KEY TOPIC PERSONA PRESENTATION --top 2 [--llm-judge]
      ```
-   - Run `python3 tools/eval_creative.py check <final_draft.md> --scenario <scenario>` (plus `eval_creative.py beats <script>` before Reel TTS) — must pass all Hard Gates (exit `0`).
+   - Run `python3 tools/eval_creative.py check <final_draft.md> --scenario <scenario> --profile KEY` (plus `eval_creative.py beats <script>` before Reel TTS) — must pass all Hard Gates (exit `0`).
 4. **HTTP 200 & UTM Check:** Every external URL must return HTTP `200` (never 404/405/unintended redirects) and include valid UTM parameters matching `PLAYBOOK.md`.
 5. **Visual & Audio Inspection Gate:**
    - Every rendered carousel PNG (`tools/render_carousel.py`) and every video keyframe—specifically **both Frame 0 (`frame0.png`) and cover (`seg0.png`)**—must be visually inspected before upload.
@@ -87,7 +90,7 @@ Avoid letting a single prompt write copy, design visuals, and grade itself witho
 - **24h Early-Warning Auto-Mutation (Do Not Wait 48h to React):** Do not blindly mark failing posts `PENDING` for 48 hours. Trigger an immediate strategy mutation in `HOOK_LAB.md` whenever: (a) a post hits `>= 80` views with `0` likes/replies/shares/DM triggers, (b) a post sits `< 20` views after `12h` (e.g., same-day frequency cannibalization), (c) consecutive posts repeat the same opener word, or (d) a topic fails the Target-Buyer Wallet Test.
 - **Hard Circuit Breaker (`policy_engine.py breaker`):** The braking counterpart to Breakout Mode. Whenever **3 consecutive flagship posts earn `0` external engagement** OR **5 consecutive days show `0` new followers and `0` conversions/DMs**, trip the circuit breaker (`python3 tools/policy_engine.py breaker --zero-engagement-streak N --zero-growth-days M`). While `TRIPPED`, **pause heavy production (6-slide carousels & voiced videos) for 48h** and switch into lightweight, rapid A/B probes (short `<200`-char plain-text hooks / fresh buyer pain angles) until a probe earns real replies, saves, or DMs—then reset the breaker (`--reset`).
 - **Hot-Take Fast Lane (`<= 24h`):** When a fresh signal passes the Target-Buyer Wallet Test AND scores `>= 18/20` on the `intel/SOURCES.md` rubric (or your product ships a major release), produce and schedule it within **24 hours**—never append it 5 days behind evergreen backlog.
-- **Breakout Mode (`>= 10,000` Views Harvest Rule):** Whenever any live post crosses `10,000` views (or `10×` your account's median), immediately pause generic backlog creation and shift daily social capacity into harvesting the wave: answer `10–15` high-intent comments on the breakout thread first, and fast-track a direct sequel answering the #1 reader question.
+- **Breakout Mode (`>= 10,000` Views Harvest Rule):** Whenever any live post crosses `10,000` views (or `10×` your account's median), immediately pause generic backlog creation and shift daily social capacity into harvesting the wave: answer up to `15` high-intent comments on the breakout thread first, limited to genuinely useful responses, and fast-track a direct sequel answering the #1 reader question.
 - **Autonomous Signal Triage (When the User Drops a Digest/Signal):** Immediately audit the live queue, `intel/HISTORY.md`, and `GRAVEYARD.md`, explicitly decide **what to build now**, **what to fold in as supporting proof**, and **what to skip**, and execute all L2-authorized work end-to-end without stopping to ask permission.
 - **Mandatory Queue Rebalance Every Cycle:** After scanning fresh signals AND reading your own latest performance (`HOOK_LAB.md`), actively audit the upcoming scheduled queue:
   - Promote proven high-performing formats and fast-lane signals.

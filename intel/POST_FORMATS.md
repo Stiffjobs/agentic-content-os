@@ -1,13 +1,13 @@
 # Rotating Organic Post Archetypes (`intel/POST_FORMATS.md`)
 
-Rotate cleanly through these 4 archetypes so your accounts earn **follows, saves, and shares first** and drive **qualified conversions naturally second**.
+Use these as starting hypotheses. Choose the format and presentation with [the feedback protocol](../PLAYBOOK.md#7-feedback-protocol).
 
 ---
 
 ## 1. Breaking News → Practitioner Workflow *(Reach & Share Magnet)*
 - **Best for:** Platform algorithm updates, new AI/industry launches, viral practitioner debates.
 - **Structure:**
-  1. Sharp 1-sentence contrarian/imperative hook naming the shift and who gets hurt if they ignore it.
+  1. Sharp 1-sentence news or proof hook naming the shift and who gets hurt if they ignore it.
   2. Concrete 3-step workflow or clear do/don't checklist (zero fluff).
   3. Specific practitioner question inviting replies (often **100% zero-link** to maximize feed distribution).
 
@@ -21,7 +21,7 @@ Rotate cleanly through these 4 archetypes so your accounts earn **follows, saves
 ## 3. Copy-Paste Recipe / Technical Kit *(Save & DM Magnet)*
 - **Best for:** Concrete prompts, templates, scripts, or automation setups readers can steal in 2 minutes.
 - **Structure:**
-  1. Hard-stop hook promising a specific real artifact (never "secret hack").
+  1. Workflow hook promising a specific real artifact (never "secret hack").
   2. Visual step-by-step carousel (6 slides, `1080×1350`) or `<=60s` voiced Reel showing real proof.
   3. Single-word Comment-to-DM keyword delivering the free artifact immediately.
 

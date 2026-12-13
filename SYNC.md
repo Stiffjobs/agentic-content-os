@@ -1,0 +1,30 @@
+# 共用核心與品牌工作區
+
+獨立 Git 專案的 `main` 是發行來源。更新共用功能時在這裡改，提交前用隔離副本測試。只有已提交到本機 `main` 的版本會送到已登記的工作區。其他分支、尚未提交的修改和遠端尚未拉回的版本不會自動上線。
+
+| 管理位置 | 範圍 |
+|---|---|
+| 共用核心 | `tools/content_core.py` 的開場分類、實驗評分、斷路器和留言判定，`tools/feedback.py` 的觀測、排序、額度和選稿 |
+| 共用流程 | `SKILL.md` 和 `workflows/01` 至 `06`。既有排程按任務讀取對應文件 |
+| 品牌工作區 | `tools/brand_policy.py`、平台與產品檢查、專屬工具、帳號與權限、北極星、每日策略、草稿、成效資料和排程時段 |
+
+品牌端的 CLI 保留各自的輸入格式與檢查，呼叫版本一致的共用程式。新增一個共用介面時先保持舊呼叫相容。需要改本地欄位或平台行為時，另外更新相應的品牌介面和測試。只在母版調整共用演算法與流程，勿直接改受管副本。桌面 Starter Kit 另接收模板工具與說明，保留自己的設定及資料。
+
+## 在母版操作
+
+```sh
+python3 tools/sync_core.py status
+python3 tools/sync_core.py check
+python3 tools/sync_core.py sync
+python3 tools/sync_core.py installed
+```
+
+`status` 比對 `main` 與已安裝檔案。`check` 在各自的臨時目錄執行測試。`sync` 對所有目標先檢查差異，再測試和更新。`installed` 核對上次成功安裝的版本。各品牌測試只複製自己的必要樣本，結束即清除。程式不連線、不發文，也不跨品牌複製設定或成效。
+
+這台機器的母版使用本地 `post-commit` 和 `post-merge` Git hooks，在 `main` 提交或合併後執行 `sync`。既有社群任務開始前也會補查。無變更時僅核對版本和雜湊。更新被拒絕時，先用 `installed` 確認上一版完整。拒絕原因未排除前不可覆寫本地修改。寫入途中出錯會復原，若程序中斷，下次啟動時會先復原。需退回已發布版本時，在母版用 `git revert` 建立修正提交並重新驗證。
+
+## 新增工作區
+
+從乾淨的 Starter Kit 建立新品牌，依 [BOOTSTRAP](./BOOTSTRAP.md) 配置授權與目標。確認 `tools/brand_policy.py` 和本地測試已適配。用 `python3 tools/sync_core.py register /absolute/path/to/brand` 登記。已有同名檔案且內容不同時先審查，不強制覆蓋。`--template` 限純模板副本使用。登記不會建立新排程或授權對外操作。
+
+目標登記、最後成功的雜湊與未完成寫入的復原紀錄只存在母版的 `.git/content-os/`。本機 hooks 和品牌路徑不進版本庫。換機時須重新登記和安裝 hooks。品牌端保留上次成功發行的本地檔案。

@@ -10,12 +10,19 @@ Tracks active nightly strategy directives, opening-hook levers, viral reference 
 > **Last Updated:** *(YYYY-MM-DD — rewritten nightly by `workflows/04-nightly-analytics-coach.md` whenever a 24h early-warning signal fires or a winning pattern breaks out. Workflows `01` and `02` MUST obey this block first.)*
 
 1. **Target-Buyer Wallet Test (Hard Topic Filter):** Reject generic industry/tech gossip that your real buyers do not lose money or sleep over. Every candidate topic must pass: *"Would our primary ICP in `PLAYBOOK.md` actually save money, avoid a loss, or fix a painful workflow from this tonight?"*
-2. **Cold-Start Dual-Track (`< 100` Followers):** On text/feed platforms (Threads/X), do not rely solely on polished 6-slide decks while cold. Pair flagship visual carousels with **1–2 daily `<200`-char plain-text operator hot takes** (zero URL, peer-to-peer math/contrarian truth, concrete reply question) to earn early replies and follows.
+2. **Cold start.** Begin with short text probes on feed channels. Use [measured feedback](./PLAYBOOK.md#7-feedback-protocol) to choose volume and presentation. Skip weak opportunities.
 3. **Context-Matched Hook Diversity Guard:** Never default to one hook family (such as `imperative_stop`: `"Stop!"`, `"Don't..."`, `"Wait..."`, `"拜託！"`). Pass `--scenario <launch|myth|teardown|workflow|safety_trap|story>` to `eval_creative.py check` and `tournament`, route the hook family to the scenario below, and audit recent rows of Section 3 (`REPEATED_OPENER_STEM` & `REPEATED_HOOK_FAMILY` penalize repeating stems within 3 posts, repeating any hook family 3× in a row, or using `imperative_stop` more than once in 3 posts).
 4. **Daily Video Frequency Cap (`<= 1` Reel/Day/Account):** Never schedule 2 organic short-form videos on the same account in one calendar day (prevents same-day algorithmic cannibalization).
 5. **24h Early-Warning Auto-Mutation & Circuit Breaker:** If any post hits `>= 80` views with `0` external engagement, or stalls `< 20` views after `12h`, mutate this section tonight—do not wait 48h. If `3` consecutive flagship posts get `0` external engagement or `5` consecutive days show `0` new followers & `0` conversions/DMs, trip `policy_engine.py breaker` and pause heavy production for 48h in favor of rapid lightweight A/B probes.
 
 ---
+
+### Next tests by profile
+
+Keep one current decision per active test. Compare the last prediction with the latest mature outcomes before replacing it. The defaults below are hypotheses. Use `feedback.py plan KEY --rank` to select the next feasible change.
+
+| Profile and activity | Observed result and sample | Control | One change | Held fixed | Success and rollback rule | Review time |
+|---|---|---|---|---|---|---|
 
 ## 1. Core Hook Lever Taxonomy
 
@@ -39,9 +46,9 @@ Tracks active nightly strategy directives, opening-hook levers, viral reference 
 > Whenever you dissect a viral reference video or post, **do NOT just copy its visual shell**. Extract *why the first 2 seconds stopped thumbs* and enforce that exact psychological tension in your adaptation.
 
 ### Context → Hook Family Routing Matrix (Zero Single-Hook Mode-Collapse)
-Never force one formulaic opener (`"Wait..."`, `"Stop!"`, `"Don't..."`, `"拜託！"`) onto every post. Match the hook family to the story scenario via `--scenario` in `tools/eval_creative.py` (`SCENARIO_HOOK_MISMATCH` penalizes mismatches by `-4`, `REPEATED_OPENER_STEM` by `-5`, and `REPEATED_HOOK_FAMILY` catches `"Stop → Don't → Never"` / `"拜託 → 先別 → 別再"` same-family streaks even when exact words change). Every tournament MUST pit **`>= 3` distinct hook families** against each other:
+Never force one formulaic opener (`"Wait..."`, `"Stop!"`, `"Don't..."`, `"拜託！"`) onto every post. Match the hook family to the story scenario via `--scenario` in `tools/eval_creative.py` (`SCENARIO_HOOK_MISMATCH` penalizes mismatches by `-4`, `REPEATED_OPENER_STEM` by `-5`, and `REPEATED_HOOK_FAMILY` catches `"Stop → Don't → Never"` / `"拜託 → 先別 → 別再"` same-family streaks even when exact words change). Use at least three distinct families that pass copy checks. In a two-family scenario the third is a contrast only. The CLI excludes mismatches and overused openers from selection when a scenario is supplied.
 
-| Scenario (`--scenario`) | Preferred Hook Families (`config.json`) | Proven Pattern | Avoid |
+| Scenario (`--scenario`) | Preferred Hook Families (`config.json`) | Starting hypothesis | Avoid |
 |---|---|---|---|
 | **Breaking Launch / Platform Update** (`launch`) | `news_shock`, `proof_number`, `contrarian_truth` | *"Platform X actually just published..."*, *"Just dropped overnight..."* | Nagging imperatives (`Stop!`, `Wait...`, `拜託！`) |
 | **Algorithm Myth / Pain Diagnosis** (`myth`) | `contrarian_truth`, `proof_number` | *"Hard truth: 9 out of 10..."*, *"Why your reach tanked..."* | Soft polite advice |
@@ -49,6 +56,19 @@ Never force one formulaic opener (`"Wait..."`, `"Stop!"`, `"Don't..."`, `"拜託
 | **Workflow / Copy-Paste Recipe** (`workflow`) | `pain_question`, `proof_number`, `contrarian_truth` | *"Still pasting transcripts into ChatGPT?"* | Feature announcements |
 | **Imminent Costly Mistake / Safety Trap** (`safety_trap`) | `imperative_stop`, `contrarian_truth` | *"Don't build your own DM bot before..."*, *"Never delete old posts..."* (max 1 in 3 posts) | Soft `"Just a quick reminder"` |
 | **Founder / Operator Lesson** (`story`) | `contrarian_truth`, `proof_number`, `pain_question` | *"Real numbers from 30 days of..."* | Self-centric promos |
+
+### Choose the proof before drafting
+
+Use `config.json` → `feedback.presentation` to compare ways of showing the same evidence. Choose the channel format separately. Keep the proof constant when testing the hook.
+
+| Situation | First thing the reader sees | What to test next |
+|---|---|---|
+| Launch | Old and new behavior side by side | Show the changed step in a demo |
+| Myth | A counterexample to the belief | Show a verified result |
+| Teardown | An itemized cost or time calculation | Compare the same task under two setups |
+| Workflow | A stuck step followed by the fix | Demonstrate the action on screen |
+| Safety trap | The specific costly mistake and its consequence | Show the prevention steps |
+| Story | A concrete moment when a decision went wrong | Show what changed afterward |
 
 ### Mandatory 4-Question Viral Reference Dissection
 Before writing a single line of adaptation, explicitly answer:
@@ -70,12 +90,12 @@ Before writing a single line of adaptation, explicitly answer:
 
 _Update every evening with real 24h/48h metrics. Once a post crosses `48h` (finalized), log its outcome into `state/creative_eval_gold.json` via `tools/eval_creative.py log-outcome`._
 
-| Date | Account & Platform | Post ID / Link | Lever(s) | Opening Hook Summary | Views / Reach | Likes / Replies / Shares | Saves / DM Triggers | UTM Clicks & Verdict (`HIT` / `ITERATE` / `FLOP`) |
+| Date | Profile key & platform | Local slot | Lever(s) | Exact first line | Views / Reach | Likes / Replies / Shares | Saves / DM Triggers | UTM Clicks & Verdict (`HIT` / `ITERATE` / `FLOP`) |
 |---|---|---|---|---|---:|---|---|---|
-| *(YYYY-MM-DD)* | `@yourbrand` Threads | `post_001` | `HL-06` | *(Replace after first live cycle)* | `0` | `0 / 0 / 0` | `0` | `PENDING` |
+| *(YYYY-MM-DD)* | [threads_main] Threads | `post_001` | `HL-06` | *(Replace after first live cycle)* | `0` | `0 / 0 / 0` | `0` | `PENDING` |
 
 ---
 
 ## 4. Nightly Analytics Coach Log (Tomorrow's #1 Hook Adjustment)
 
-- **YYYY-MM-DD:** *(Appended nightly by `workflows/04-nightly-analytics-coach.md` — record the single highest-leverage hook/format adjustment for tomorrow's production cycle.)*
+- **YYYY-MM-DD:** Profile, prior test, observed change with denominators, verdict, next action and review date.

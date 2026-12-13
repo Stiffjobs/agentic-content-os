@@ -36,6 +36,8 @@ DEFAULT_GOLD_PATH = REPO_ROOT / "state" / "creative_eval_gold.json"
 DEFAULT_HOOK_LAB_PATH = REPO_ROOT / "HOOK_LAB.md"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import feedback
+from content_core import classify_hook_family, extract_opener_stem
 from lint_copy import (  # noqa: E402
     find_invisible_chars,
     find_simplified,
@@ -64,30 +66,6 @@ DM_KEYWORD_RE = re.compile(
 QUESTION_CUES = ("?", "？")
 
 # Bilingual leading opener stems tracked for rolling repetition cooldown (prevents mode-collapse)
-OPENER_STEM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("拜託", re.compile(r"^[「『\"'【\[]*\s*拜託")),
-    ("WAIT", re.compile(r"^[「『\"'【\[]*\s*wait\b", re.I)),
-    ("STOP", re.compile(r"^[「『\"'【\[]*\s*stop\b", re.I)),
-    ("DON'T", re.compile(r"^[「『\"'【\[]*\s*don'?t\b", re.I)),
-    ("NEVER", re.compile(r"^[「『\"'【\[]*\s*never\b", re.I)),
-    ("先別", re.compile(r"^[「『\"'【\[]*\s*先別")),
-    ("千萬別", re.compile(r"^[「『\"'【\[]*\s*千萬別")),
-    ("別再", re.compile(r"^[「『\"'【\[]*\s*別再")),
-    ("不要再", re.compile(r"^[「『\"'【\[]*\s*不要再")),
-    ("HARD_TRUTH", re.compile(r"^[「『\"'【\[]*\s*(?:hard\s+truth|unpopular\s+opinion|實話|老實[講說])", re.I)),
-    ("WHY", re.compile(r"^[「『\"'【\[]*\s*(?:why\b|為什麼)", re.I)),
-    ("STILL", re.compile(r"^[「『\"'【\[]*\s*(?:still\b|(?:你)?還在)", re.I)),
-)
-
-HOOK_FAMILY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("news_shock", re.compile(r"居然|竟然|突襲|凌晨|剛(?:剛|實測|公開|上線)|正式(?:開放|上線)|免候補|just\s+(?:dropped|launched|released|published|shipped|opened)|actually\s+published|\bovernight\b", re.I)),
-    ("proof_number", re.compile(r"實測|拆解|真實帳單|公開|從\s*\d+|(?:we\s+|i\s+)?(?:tested|audited)\s+\d+|real\s+numbers|breakdown|\d+x\s+(?:more|higher|shares|views)", re.I)),
-    ("pain_question", re.compile(r"(?:^(?:are\s+you\s+)?still\b|(?:你)?還在|每天花|是不是還在|still\s+\w+ing).{0,100}[？?]", re.I)),
-    ("contrarian_truth", re.compile(r"實話|老實[講說]|真相|打臉|九成|十次有九次|為什麼|hard\s+truth|unpopular|myth|wrong\s+way|^why\b|9\s+out\s+of\s+10|most\s+(?:people|creators|teams)\s+(?:get|think|waste)", re.I)),
-    ("pain_question", re.compile(r"[？?]\s*$")),
-    ("imperative_stop", re.compile(r"^(?:[「『\"'【\[]*\s*)?(?:拜託|先別|千萬別|別再|不要再|停止|wait\b|stop\b|don'?t\b|never\b)", re.I)),
-)
-
 DEFAULT_SCENARIO_HOOK_FAMILIES: dict[str, list[str]] = {
     "launch": ["news_shock", "proof_number", "contrarian_truth"],
     "myth": ["contrarian_truth", "proof_number"],
@@ -179,35 +157,11 @@ class EvalResult:
     scenario_fit: bool | None = None
 
 
-def extract_opener_stem(first_line: str) -> str | None:
-    """Return normalized leading opener stem if Line 1 uses a recurring formulaic prefix."""
-    s = (first_line or "").strip()
-    if not s:
-        return None
-    for stem, pat in OPENER_STEM_PATTERNS:
-        if pat.search(s):
-            return stem
-    return None
-
-
-def classify_hook_family(first_line: str) -> str:
-    """Classify Line 1 into one of 5 context-matched hook families (or 'other')."""
-    s = (first_line or "").strip()
-    if not s:
-        return "other"
-    stem = extract_opener_stem(s)
-    if stem in ("拜託", "WAIT", "STOP", "DON'T", "NEVER", "先別", "千萬別", "別再", "不要再"):
-        return "imperative_stop"
-    for family, pat in HOOK_FAMILY_PATTERNS:
-        if pat.search(s):
-            return family
-    return "other"
-
-
 def load_recent_openers_from_hook_lab(
     hook_lab_path: Path = DEFAULT_HOOK_LAB_PATH,
     platform: str | None = None,
     limit: int = 3,
+    profile: str | None = None,
 ) -> list[str]:
     """Read the last `limit` Hook Summary strings from HOOK_LAB.md active log table."""
     if not hook_lab_path.exists() or limit <= 0:
@@ -222,11 +176,13 @@ def load_recent_openers_from_hook_lab(
         if len(cells) < 5 or not re.match(r"^20\d{2}-\d{2}-\d{2}$", cells[0]):
             continue
         acct_plat = cells[1].lower()
+        if profile and f"[{profile}]" not in acct_plat:
+            continue
         if bucket == "threads" and "threads" not in acct_plat:
             continue
         if bucket == "ig" and ("ig" not in acct_plat and "instagram" not in acct_plat):
             continue
-        hook_summary = cells[4].strip()
+        hook_summary = cells[4].strip().strip("`")
         if hook_summary and not hook_summary.startswith("*("):
             rows.append(hook_summary)
     return rows[-limit:]
@@ -1004,6 +960,13 @@ def blind_pairwise_judge(
 
 # ── CLI Commands ──
 
+def enforce_hook_gate(result: EvalResult) -> None:
+    for warning in result.warnings:
+        if warning.startswith(("SCENARIO_HOOK_MISMATCH", "REPEATED_OPENER_STEM", "REPEATED_HOOK_FAMILY")):
+            result.hard_failures.append(warning)
+            result.passed_hard_gates = False
+
+
 def cmd_check(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
     path = Path(args.file)
     if not path.exists():
@@ -1028,10 +991,21 @@ def cmd_check(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
     scenario = getattr(args, "scenario", None)
     results = []
     for c in candidates:
+        if args.profile:
+            try:
+                platform, _ = feedback.profile_store(cfg, args.profile)
+                if platform != ("threads" if c.platform == "threads" else "instagram"):
+                    raise feedback.FeedbackError("Wrong profile platform")
+            except feedback.FeedbackError as exc:
+                print(f"Feedback error: {exc}", file=sys.stderr)
+                return 2
         recent = explicit_recent or (
-            load_recent_openers_from_hook_lab(platform=c.platform, limit=cooldown_win) if use_history else None
+            load_recent_openers_from_hook_lab(platform=c.platform, limit=cooldown_win, profile=args.profile) if use_history else None
         )
-        results.append(evaluate_candidate(c, cfg, keywords=keywords, recent_openers=recent, scenario=scenario))
+        result = evaluate_candidate(c, cfg, keywords=keywords, recent_openers=recent, scenario=scenario)
+        if scenario:
+            enforce_hook_gate(result)
+        results.append(result)
     if args.json:
         print(json.dumps([asdict(r) for r in results], ensure_ascii=False, indent=2))
     else:
@@ -1199,38 +1173,55 @@ def cmd_tournament(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
             )
         )
 
-    if len(candidates) < 2:
-        print("ERROR: tournament requires >= 2 candidates.", file=sys.stderr)
+    if not 3 <= len(candidates) <= 6:
+        print("ERROR: tournament requires 3 to 6 candidates.", file=sys.stderr)
         return 2
 
     explicit_recent = [s.strip() for s in (getattr(args, "recent_openers", "") or "").split("|") if s.strip()]
     use_history = not getattr(args, "no_history", False)
     cooldown_win = int(cfg.get("scoring", {}).get("openerStemCooldownWindow", 3))
     scenario = getattr(args, "scenario", None)
+    profile = args.feedback[0] if args.feedback else None
+    if args.feedback and (not scenario or not args.format or args.paid_ad or len({c.platform for c in candidates}) != 1):
+        print("Feedback needs one organic platform, --scenario and --format.", file=sys.stderr)
+        return 2
+    if args.feedback:
+        try:
+            platform, _ = feedback.profile_store(cfg, profile)
+            if (platform, candidates[0].platform) not in {("threads", "threads"), ("instagram", "ig_reel")}:
+                raise feedback.FeedbackError("Wrong profile platform")
+        except feedback.FeedbackError as exc:
+            print(f"Feedback error: {exc}", file=sys.stderr)
+            return 2
     scored = []
     for c in candidates:
         recent = explicit_recent or (
-            load_recent_openers_from_hook_lab(platform=c.platform, limit=cooldown_win) if use_history else None
+            load_recent_openers_from_hook_lab(platform=c.platform, limit=cooldown_win, profile=profile) if use_history else None
         )
         scored.append((c, evaluate_candidate(c, cfg, recent_openers=recent, scenario=scenario)))
 
     diversity_warnings: list[str] = []
-    stem_counts: dict[str, int] = {}
-    families_seen: set[str] = set()
-    for _, r in scored:
-        families_seen.add(r.hook_family)
-        if r.opener_stem:
-            stem_counts[r.opener_stem] = stem_counts.get(r.opener_stem, 0) + 1
-    dup_stems = {st: cnt for st, cnt in stem_counts.items() if cnt >= 2}
-    if dup_stems:
-        diversity_warnings.append(
-            f"TOURNAMENT_DUPLICATE_OPENER_STEM: repeated opener stems across candidates {dup_stems}; diversify openings"
-        )
-    min_families = min(3, len(candidates))
-    if len(candidates) >= 3 and len(families_seen) < min_families:
-        diversity_warnings.append(
-            f"TOURNAMENT_LOW_HOOK_DIVERSITY: {len(candidates)} candidates span only {len(families_seen)} hook families ({sorted(families_seen)}); aim for >= {min_families}"
-        )
+    stems = set()
+    families = set()
+    for c, r in scored:
+        if not r.passed_hard_gates:
+            continue
+        stem = r.opener_stem
+        if stem in stems:
+            diversity_warnings.append("TOURNAMENT_DUPLICATE_OPENER_STEM")
+        stems.add(stem)
+        if r.hook_family != "other":
+            families.add(r.hook_family)
+        if scenario:
+            enforce_hook_gate(r)
+    if len(families) < 3:
+        diversity_warnings.append("TOURNAMENT_LOW_HOOK_DIVERSITY")
+    if diversity_warnings:
+        if args.json:
+            print(json.dumps(dict(diversityWarnings=diversity_warnings, survivors=[])))
+        else:
+            print("Rewrite the pool first. " + ", ".join(diversity_warnings), file=sys.stderr)
+        return 1
 
     survivors = sorted([(c, r) for c, r in scored if r.passed_hard_gates], key=lambda x: x[1].total_score, reverse=True)
     disqualified = sorted([(c, r) for c, r in scored if not r.passed_hard_gates], key=lambda x: x[1].total_score, reverse=True)
@@ -1256,8 +1247,18 @@ def cmd_tournament(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
                     llm_points[cj.id] += 0.5
         survivors.sort(key=lambda x: (llm_points.get(x[0].id, -1.0), x[1].total_score), reverse=True)
 
+    test = None
+    if args.feedback and survivors:
+        profile, topic, persona, presentation = args.feedback
+        try:
+            test = feedback.rank_posts(survivors, cfg, args.feedback, scenario, args.format)
+        except feedback.FeedbackError as exc:
+            print(f"Feedback error: {exc}", file=sys.stderr)
+            return 2
+
     if args.json:
         print(json.dumps({
+            "feedback": test,
             "diversityWarnings": diversity_warnings,
             "survivors": [{**asdict(r), "llmPoints": llm_points.get(c.id)} for c, r in survivors],
             "disqualified": [asdict(r) for _, r in disqualified],
@@ -1265,8 +1266,10 @@ def cmd_tournament(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
         return 0 if survivors else 1
 
     print(f"\n=== CREATIVE TOURNAMENT ({len(candidates)} candidates -> {len(survivors)} passed hard gates) ===")
-    for dw in diversity_warnings:
-        print(f"  [WARN] {dw}")
+    if test:
+        print(f"  Feedback {test['mode']} ({test['basis']}) -> {test['next']['hook']}")
+        for row in test["evidence"]:
+            print(f"    {row['choice']['hook']} n={row['n']} days={row['days']} score={row['score']}")
     for rank, (c, r) in enumerate(survivors, start=1):
         tag = " [PICK]" if rank <= args.top else ""
         llm_str = f" | LLM pts={llm_points[c.id]:.1f}" if args.llm_judge else ""
@@ -1554,6 +1557,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_check = sub.add_parser("check", help="Run hard gates + empirical score on one draft")
     sp_check.add_argument("file")
     add_common(sp_check)
+    sp_check.add_argument("--profile", help="Limit opener history to this profile key")
     sp_check.add_argument("--keywords", default="", help="IG only: comma-separated SEO keywords to verify")
     sp_check.add_argument("--scenario", choices=sorted(DEFAULT_SCENARIO_HOOK_FAMILIES.keys()), default=None, help="Story context for hook-family routing check (launch|myth|teardown|workflow|safety_trap|story)")
     sp_check.add_argument("--recent-openers", default="", help="Pipe-separated recent post openers for repetition cooldown")
@@ -1584,6 +1588,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp_tourn = sub.add_parser("tournament", help="Rank N candidate drafts and pick top survivors")
     sp_tourn.add_argument("files", nargs="+")
     add_common(sp_tourn)
+    sp_tourn.add_argument("--feedback", nargs=4, metavar=("PROFILE", "TOPIC", "PERSONA", "PRESENTATION"),
+                          help="Use observed results to pick a hook within one scenario and format")
     sp_tourn.add_argument("--top", type=int, default=2)
     sp_tourn.add_argument("--llm-judge", action="store_true")
     sp_tourn.add_argument("--model", default=None)

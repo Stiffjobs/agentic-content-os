@@ -1,5 +1,7 @@
 # Agentic Content OS — Self-Improving Content Iteration System for Local AI Agents
 
+For multiple brands, see [tested local releases and brand isolation](./SYNC.md).
+
 A drop-in, file-based, **Real-to-Sim-to-Real** content research, verification, publishing, and continuous iteration system designed for **any local agentic tool** (Claude Code, Codex CLI, Cursor, OpenCode, Antigravity, Windsurf, etc.).
 
 Instead of letting an AI generate one-off generic posts from scratch every day, this system turns a plain Git repository into a **closed-loop growth engine**:
@@ -56,6 +58,8 @@ Open the folder in **Claude Code**, **Cursor**, **Codex**, **OpenCode**, or **An
 
 Your agent will ask you 8 targeted questions (product truth, North-Star metric, target personas, channels, banned clichés, watched reference accounts, and autonomy tier) and configure the entire repository for you.
 
+If your agent supports skills, [SKILL.md](./SKILL.md) routes requests to the relevant workflow. Follow the [feedback protocol](./PLAYBOOK.md#7-feedback-protocol) to record confirmed activity and rank alternatives. The starter profiles are placeholders. Plans stay local until an authorized integration runs the workflow.
+
 ### Step 3: Verify Local CLI Tools Work
 Requires **Python 3.10+** (standard library only for core tools; optional `opencc` if you enable Traditional Chinese script auditing, optional Google Chrome for HTML-to-PNG carousel rendering):
 
@@ -66,7 +70,8 @@ python3 tools/eval_creative.py check drafts/examples/sample-threads-draft.md --s
 python3 tools/eval_creative.py tournament drafts/examples/sample-tournament.md --scenario teardown --top 1
 python3 tools/eval_creative.py calibrate
 python3 tools/lint_copy.py drafts/examples/sample-threads-draft.md
-python3 -m unittest tools/test_kit.py
+python3 tools/feedback.py plan threads_main
+python3 -m unittest discover -s tools
 ```
 
 ### Step 4: Connect Tools / MCPs & Schedule the 6 Cadence Workflows
@@ -75,7 +80,7 @@ Plug in whatever publishing/analytics MCPs or CLIs your local agent uses (e.g., 
 | # | Cadence | Workflow Prompt | Purpose |
 |---|---|---|---|
 | 1 | Daily (early morning, post-embargo) | [`workflows/06-overnight-breaking-radar.md`](./workflows/06-overnight-breaking-radar.md) | Blind Google News RSS (`tools/overnight_radar.py`) + X overnight scan; exits quietly on calm nights or ships `>= 18/20` breakouts into morning commute |
-| 2 | Daily (morning) | [`workflows/01-daily-signal-patrol.md`](./workflows/01-daily-signal-patrol.md) | Pull 24h metrics, answer comments (Breakout Mode first), run `<2h` freshness-first value replies |
+| 2 | Daily (morning) | [`workflows/01-daily-signal-patrol.md`](./workflows/01-daily-signal-patrol.md) | Pull 24h metrics, answer comments (Breakout Mode first), compare eligible searches, reply tactics and daily limits |
 | 3 | Daily (mid-morning) | [`workflows/02-daily-intel-and-produce.md`](./workflows/02-daily-intel-and-produce.md) | Obey `HOOK_LAB.md` Section 0 & Circuit Breaker, run `overnight_radar.py` + multi-source scan, run context-matched multi-hook tournament (`--scenario`), produce assets, rebalance live queue |
 | 4 | 1–2× Weekly | [`workflows/03-weekly-browser-creative-sweep.md`](./workflows/03-weekly-browser-creative-sweep.md) | First-hand audit of watched creator accounts & Ad Library to extract visual/hook patterns |
 | 5 | Nightly (evening) | [`workflows/04-nightly-analytics-coach.md`](./workflows/04-nightly-analytics-coach.md) | Run 24h early-warning + Circuit Breaker checks, grade 48h posts (`HIT`/`FLOP`), mutate `HOOK_LAB.md` Section 0 directly, append to `state/creative_eval_gold.json` |
@@ -99,7 +104,7 @@ Plug in whatever publishing/analytics MCPs or CLIs your local agent uses (e.g., 
 | [`intel/`](./intel/) | Signal gathering sources (`SOURCES.md`), rotating formats (`POST_FORMATS.md`), 21-day dedup log (`HISTORY.md`) |
 | [`experiments/`](./experiments/) | Pre-registered experiment specs (`TEMPLATE.md`, `exp-001.md`, ...) |
 | [`state/`](./state/) | Structured bandit state (`arms.json`), Golden Eval dataset (`creative_eval_gold.json`), audit log (`policy_history.jsonl`) |
-| [`tools/`](./tools/) | Portable Python CLIs: `lint_copy.py`, `eval_creative.py` (scenario-matched hook diversity + `beats` + IG lint), `policy_engine.py` (Beta-UCB + Circuit Breaker), `render_carousel.py`, `overnight_radar.py` + unit tests |
+| [`tools/`](./tools/) | Portable Python CLIs: `lint_copy.py`, `eval_creative.py` (scenario-matched hook diversity + `beats` + IG lint), `feedback.py` (observed actions and next tests), `policy_engine.py` (Beta-UCB + Circuit Breaker), `render_carousel.py`, `overnight_radar.py` + unit tests |
 | [`workflows/`](./workflows/) | 6 copy-pasteable prompt specs for scheduled/manual agent runs |
 | [`drafts/`](./drafts/) | Staged copy drafts, tournament variants, and examples |
 

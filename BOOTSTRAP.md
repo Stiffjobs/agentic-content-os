@@ -26,6 +26,7 @@ Ask the user the **8 questions below** (either in 2 compact rounds of 4 question
 
 1. Update [`config.json`](./config.json):
    - Brand name, domain, `northStar`, `allowlistedProfiles`, `autonomy`, `language` (`strictTraditionalChinese: true|false`), `bannedCliches`, `bannedHookDilutions`, `forbiddenUrls`, `platforms`, `llmJudge`.
+   - Assign each active profile a stable `key` using lowercase letters and underscores. Configure `feedback` topics, search intents, response styles, formats, presentation options and volume limits. Confirm which reply and conversion metrics can be observed. Keep the same workspace and timezone across scheduled runs.
 2. Populate [`PLAYBOOK.md`](./PLAYBOOK.md) with verified pricing/product truth, personas, voice rules, UTM template, and channel rules.
 3. Populate [`intel/SOURCES.md`](./intel/SOURCES.md) with the user's subreddits, search keywords, changelog path, and reference watchlist.
 4. Customize [`state/arms.json`](./state/arms.json) dimensions (`channels`, `personas`, `conversion_triggers`, `archetypes`, `landing_routes`) and reset baseline metrics to the user's real Day-0 numbers.
@@ -35,7 +36,8 @@ Ask the user the **8 questions below** (either in 2 compact rounds of 4 question
    ```bash
    python3 tools/policy_engine.py validate
    python3 tools/policy_engine.py status
+   python3 tools/feedback.py plan KEY
    python3 tools/lint_copy.py drafts/examples/sample-threads-draft.md
    python3 tools/eval_creative.py check drafts/examples/sample-threads-draft.md
    ```
-8. Offer to help schedule the 5 workflows in [`workflows/`](./workflows/) using the user's preferred scheduler (cron, launchd, T3 Code `schedule_task`, etc.).
+8. Offer to help schedule the 6 workflows in [`workflows/`](./workflows/) using the user's preferred scheduler (cron, launchd, T3 Code `schedule_task`, etc.).

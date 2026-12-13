@@ -23,17 +23,48 @@
   "allowlistedProfiles": [
     {
       "id": "profile_official_threads",
+      "key": "threads_main",
       "handle": "@yourbrand_official",
       "platform": "threads",
       "autonomy": "L1"
     },
     {
       "id": "profile_official_ig",
+      "key": "ig_main",
       "handle": "@yourbrand_official",
       "platform": "instagram",
       "autonomy": "L1"
     }
   ],
+  "feedback": {
+    "windowDays": 28,
+    "postWindowDays": 84,
+    "minTrials": 3,
+    "minDays": 2,
+    "minPostViews": 20,
+    "coldReplies": {"start": 5, "min": 2, "max": 10, "step": 2},
+    "topics": ["scheduling", "automation", "pricing", "attribution", "collaboration"],
+    "sources": ["pain", "comparison", "workflow", "release"],
+    "styles": {
+      "question": ["fix", "example", "clarify"],
+      "complaint": ["empathy", "fix", "clarify"],
+      "comparison": ["tradeoff", "example", "clarify"],
+      "tutorial": ["edge_case", "example", "clarify"],
+      "update": ["impact", "edge_case", "clarify"]
+    },
+    "formats": {
+      "threads": ["plain_text", "text_chain", "carousel"],
+      "instagram": ["voiced_reel", "hl08_wireframe"]
+    },
+    "presentation": {
+      "launch": ["before_after", "demo", "steps"],
+      "myth": ["counterexample", "receipt", "before_after"],
+      "teardown": ["receipt", "comparison", "demo"],
+      "workflow": ["steps", "demo", "before_after"],
+      "safety_trap": ["counterexample", "steps", "demo"],
+      "story": ["scene", "before_after", "receipt"]
+    }
+  },
   "language": {
     "primary": "en",
     "strictTraditionalChinese": false,
