@@ -5,7 +5,7 @@
 | 管理位置 | 範圍 |
 |---|---|
 | 共用核心 | `tools/content_core.py` 的開場分類、實驗評分、斷路器和留言判定，`tools/feedback.py` 的觀測、排序、額度和選稿，`tools/creative_learning.py` 的公式、對照研究、影片診斷和分數校準 |
-| 共用流程 | `SKILL.md` 和 `workflows/01` 至 `06`、[創意測試](workflows/creative-tests.md)、[動畫流程](workflows/animation.md)、`tools/opuscar.py`、[音訊流程](workflows/audio.md)、`tools/audio_timing.py` 及其共用測試。既有排程按任務讀取對應文件 |
+| 共用流程 | `SKILL.md`、[回饋流程](workflows/feedback.md)、`tools/rotate_logs.py` 和 `workflows/01` 至 `06`、[創意測試](workflows/creative-tests.md)、[動畫流程](workflows/animation.md)、`tools/opuscar.py`、[音訊流程](workflows/audio.md)、`tools/audio_timing.py` 及其共用測試。既有排程按任務讀取對應文件 |
 | 品牌工作區 | `tools/brand_policy.py`、平台與產品檢查、專屬工具、帳號與權限、北極星、每日策略、草稿、成效資料和排程時段 |
 
 品牌端的 CLI 保留各自的輸入格式與檢查，呼叫版本一致的共用程式。新增一個共用介面時先保持舊呼叫相容。需要改本地欄位或平台行為時，另外更新相應的品牌介面和測試。只在母版調整共用演算法與流程，勿直接改受管副本。桌面 Starter Kit 另接收模板工具與說明，保留自己的設定及資料。

@@ -1,7 +1,7 @@
-# Daily Intel & Topic Deduplication Log (`intel/HISTORY.md`)
+# Topic deduplication
 
-Record one row per researched and drafted topic so the daily loop never repeats the same news hook or angle within **21 days**.
+One row per topic and angle for 21 days. Keep evidence in the dated intel report.
 
-| Date | Topic & Angle | Source Platform(s) | Archetype / Lever | Draft File | Status / Outcome |
-|---|---|---|---|---|---|
-| *(YYYY-MM-DD)* | *(Example: Algorithm ranking disclosure)* | X / Reddit / Official Docs | Archetype #1 (`HL-06`) | `drafts/examples/sample-threads-draft.md` | Example |
+| Date | Topic | Angle |
+|---|---|---|
+| YYYY-MM-DD | Example | Replace with the first verified topic |

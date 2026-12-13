@@ -88,14 +88,8 @@ Before writing a single line of adaptation, explicitly answer:
 
 ## 3. Active Hook Performance Log (Updated Nightly)
 
-_Update every evening with real 24h/48h metrics. Once a post crosses `48h` (finalized), log its outcome into `state/creative_eval_gold.json` via `tools/eval_creative.py log-outcome`._
+_Update every evening with real 24h/48h metrics. Follow [nightly reconciliation](workflows/04-nightly-analytics-coach.md) before marking a row complete._
 
 | Date | Profile key & platform | Local slot | Lever(s) | Exact first line | Views / Reach | Likes / Replies / Shares | Saves / DM Triggers | UTM Clicks & Verdict (`HIT` / `ITERATE` / `FLOP`) |
 |---|---|---|---|---|---:|---|---|---|
 | *(YYYY-MM-DD)* | [threads_main] Threads | `post_001` | `HL-06` | *(Replace after first live cycle)* | `0` | `0 / 0 / 0` | `0` | `PENDING` |
-
----
-
-## 4. Nightly Analytics Coach Log (Tomorrow's #1 Hook Adjustment)
-
-- **YYYY-MM-DD:** Profile, prior test, observed change with denominators, verdict, next action and review date.

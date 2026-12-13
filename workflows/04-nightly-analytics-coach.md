@@ -1,6 +1,6 @@
 # Workflow 04. Nightly analytics coach
 
-Run at L0. Read `HOOK_LAB.md` active directives, `AGENTS.md`, `GRAVEYARD.md` and [the feedback protocol](../PLAYBOOK.md). Do not publish.
+Run at L0. Use [04 context](../SKILL.md) and [recording rules](feedback.md#record-actual-work). Do not publish.
 
 ## 1. Reconcile every confirmed action
 
@@ -42,5 +42,11 @@ python3 tools/eval_creative.py log-outcome --id LOCAL_SLUG --file DRAFT \
   --views N --reach N --likes N --external-replies N --saves N --shares N \
   --dm-triggers N --utm-clicks N --levers LOCAL_LEVER
 ```
+
+## 5. Keep active records small
+
+- Update the same row per post. Preserve publication order, profile, slot, lever, exact sanitized opener, counts, publishing tags and short status. Only after reconciling the 48h observation with the local ledger and any applicable HIT/FLOP benchmark, end its status with `[48h:recorded]`. Never mark an estimate, open test or scheduled post complete.
+- Replace current decisions in place, including patrol directives where used. Keep one rule per failure with scope, reopening condition and cooldown in GRAVEYARD. Use one aggregate row per date in METRICS. Keep detailed reasoning in dated reports. Never append nightly essays to the active files.
+- Run `python3 tools/rotate_logs.py --apply` once per workspace after updates, even on quiet nights. Without the flag it previews counts. Review warnings and resolve stale rows from evidence. Monthly files in `archive/` retain topics older than 21 days, scorecard rows and confirmed hooks older than 14 days, and explicitly closed hypotheses. Recent openings and the last ten confirmed mix entries stay active. Leave pending evidence and live restrictions intact.
 
 Finish with the change in the primary metric, known gaps, tested reversals and tomorrow's decisions. Keep the local feedback store out of version control.

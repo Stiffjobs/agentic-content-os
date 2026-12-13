@@ -8,11 +8,11 @@
 ## Prompt to Give Your Local Agent
 
 ```text
-Run Workflow 02 (Daily Intel, Creative Tournament, Production & Queue Rebalance) following AGENTS.md, config.json, PLAYBOOK.md, HOOK_LAB.md, GRAVEYARD.md, and intel/SOURCES.md.
+Run Workflow 02 (Daily Intel, Creative Tournament, Production & Queue Rebalance) using [02 context](../SKILL.md).
 
 Step 1 — Read Nightly Directives, Circuit Breaker, Breakout Mode & Live Queue First:
 - Read the active directives in `HOOK_LAB.md` FIRST — obey every live directive written by last night's Nightly Analytics Coach (`workflows/04`).
-- Read [the feedback protocol](../PLAYBOOK.md). Run `python3 tools/feedback.py plan KEY` for each profile. Resolve missing outcomes using workflow 04. Carry forward the active test.
+- Read [decision steps](feedback.md#decisions) and local feedback rules. Run `python3 tools/feedback.py plan KEY` for each profile. Resolve missing outcomes using workflow 04. Carry forward the active test.
 - Run `python3 tools/policy_engine.py status` to check `[CIRCUIT BREAKER TRIPPED]`, current 70/30 Exploit/Explore rankings, bottleneck flags, and active GRAVEYARD cooldowns.
 - **Circuit Breaker Override (Hard Brake):** If `policy_engine.py status` shows `[CIRCUIT BREAKER TRIPPED]`, **PAUSE heavy 6-slide carousels and voiced Reels until `resumeHeavyAfter`**. Instead, use lightweight probes on comparable opportunities (short `<200`-char plain-text hooks testing distinct ICP pain angles & openers) until a probe earns real replies, saves, or DMs—then reset via `policy_engine.py breaker --reset`.
 - Read the latest 48h rows in `HOOK_LAB.md` (check hook-family & opener diversity: NEVER repeat the previous post's opener stem or overuse one hook family) and check live scheduled posts (`list_posts`) across active allowlisted accounts. Enforce `<= 1` organic short-form video/Reel per account per calendar day.
@@ -49,5 +49,5 @@ Step 5 — Mandatory Live Queue Rebalance & Idempotent Scheduling:
 - Rebalance the scheduled queue: fast-track `>= 18/20` signals into `< 24h`, push back evergreen posts, and cancel/upgrade any queued slot whose format just proved weak in live telemetry.
 - BEFORE every publish/schedule call (and before any retry), call `list_posts` to guarantee ZERO duplicates.
 - Record confirmed live posts through `feedback.py record KEY`. For scheduled work, preserve the factors in the local draft and let workflow 04 confirm delivery. Add the exact sanitized first line and profile key in brackets to the HOOK_LAB publication log in publication order. Include adjacent scheduled openers in the pre-flight review.
-- Update `intel/HISTORY.md` with every produced topic and return a concise summary.
+- Upsert each topic once in `intel/HISTORY.md` as `| YYYY-MM-DD | Topic | Angle |` (keywords and one sentence, ≤80 characters combined). Split multi-topic batches. Keep delivery status in the queue and sources, links and rationale in the dated intel report. Return a concise summary.
 ```

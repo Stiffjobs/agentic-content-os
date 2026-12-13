@@ -52,7 +52,7 @@ python3 tools/feedback.py pick KEY --context TOPIC PERSONA workflow voiced_reel 
 - 轉折可用 contrast、gap、reversal、sequence、constraint
 - 證明可用 demo、chart、receipt、checklist、story
 
-`audit` 在各帳號內比較兩端各三分之一，同分留在同側，兩端重疊或中位數為零則跳過。比較同一公式在兩端各自的占比。至少兩組偏向高表現且支持組多於反對組才進 hypotheses。只把跨帳號彙總、情境、可重現的結構、反例與下次檢驗條件寫入本地 HOOK_LAB。沒有可比組時標示缺口。外部樣本不可交給 record。
+`audit` 在各帳號內比較兩端各三分之一，同分留在同側，兩端重疊或中位數為零則跳過。比較同一公式在兩端各自的占比。至少兩組偏向高表現且支持組多於反對組才進 hypotheses。每個測試只在本地 HOOK_LAB 更新一則假設與下次檢驗條件，跨帳號彙總、情境、結構與反例留在當期報告。沒有可比組時標示缺口。外部樣本不可交給 record。
 
 試用新結構時，將同一 probe 代碼作為 formula，改寫成情境允許的家族。無法通過家族檢查就留在研究階段。歷史 other 可標記結構供研究。自家 `plan` 的 discoveries 只納入已達樣本門檻、跨日有合格行動、無負面及衰退訊號的結構。符合情境的候選會出現在 formulas 的 localCandidates。用同家族既有公式對照，持續勝出才寫進品牌常用公式，反轉就撤回。不可自動改共用規則或其他帳號。
 

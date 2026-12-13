@@ -8,7 +8,7 @@
 ## Prompt to Give Your Local Agent
 
 ```text
-Run Workflow 05 (Cycle Review, Bandit Update & Real-to-Sim Calibration) following AGENTS.md, HYPOTHESES.md, GRAVEYARD.md, and state/arms.json.
+Run Workflow 05 (Cycle Review, Bandit Update & Real-to-Sim Calibration) using [05 context](../SKILL.md).
 
 Step 1 — Funnel & Attribution Snapshot (Zero PII):
 - Snapshot 7d/30d North-Star metrics, funnel cohort conversion rates, and per-campaign UTM attribution into `snapshots/YYYY-MM-DD.json` (zero emails/IDs).
@@ -46,9 +46,9 @@ Step 4 — Context Hygiene & Plan Next 70/30 Exploit/Explore Cycle:
 - Check plan calibration against newly matured pairs, coverage and changes in real qualified outcomes. Keep the live weights computed from confirmed observations separate from the offline benchmark. Never edit shared code or manually increase a weight during a scheduled run.
 - Revisit each decision in `HOOK_LAB.md` active directives against the following cohort. Separate cold, own and warm replies. Compare qualified actions per send, marginal yield of later replies and attributed conversions per post. Revert losses. Mark sparse or confounded tests inconclusive. Keep the change and its rollback rule only when fresh evidence supports it.
 - For a recurring execution error, reproduce it in an isolated fixture, fix the owning rule or tool and run `python3 -m unittest discover -s tools`. Never relax the approval or pre-flight gates.
-- **Archive Old Logs:** Move `HOOK_LAB.md` and `METRICS.md` rows older than 7–14 days into `archive/` so active context stays lean (<60 KB total).
+- Review expired cooldowns against the actual reopening criteria and arm state. Archive superseded details only after review. Keep active and permanent restrictions.
 - Respect `[ATTRIBUTION WARNING]` in `policy_engine.py status`: if downstream activations/conversions are 0 across experiments, prioritize fixing your product/PLG conversion bottleneck before over-optimizing top-of-funnel social copy.
-- Update `HYPOTHESES.md` with newly graded verdicts and next ICE-ranked priorities.
+- Update each hypothesis in place with its verdict and next priority. Only for finalized experiments with no outstanding follow-up, end Status with `[closed:YYYY-MM-DD]` using the actual closure date. Leave unresolved INCONCLUSIVE cases open. Run [nightly rotation](04-nightly-analytics-coach.md#5-keep-active-records-small) after updates.
 - Allocate 70% of next cycle's slots to Top EXPLOIT arms and 30% to Top EXPLORE arms (excluding any arm in active cooldown).
 - Create a pre-registered spec `experiments/exp-NNN-<slug>.md` (from `experiments/TEMPLATE.md`), register it in `state/arms.json`, and run `python3 tools/policy_engine.py validate` (must exit 0).
 - Write a concise cycle report in `reports/YYYY-MM-DD-cycle-XX.md` summarizing pacing, graded experiments, calibration accuracy, and any true hard blockers requiring human action.

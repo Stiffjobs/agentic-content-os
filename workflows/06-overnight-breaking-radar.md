@@ -8,7 +8,7 @@
 ## Prompt to Give Your Local Agent
 
 ```text
-Run Workflow 06 (Overnight Breaking Trend Catcher) following AGENTS.md, config.json, PLAYBOOK.md, HOOK_LAB.md, GRAVEYARD.md, and intel/HISTORY.md.
+Run Workflow 06 (Overnight Breaking Trend Catcher) using [06 context](../SKILL.md).
 
 Step 1 — Read Nightly Directives, Circuit Breaker & Run Blind Overnight Scan (Last 12–16 Hours ONLY):
 - Read the active directives in `HOOK_LAB.md` and run `python3 tools/policy_engine.py status` first; if `[CIRCUIT BREAKER TRIPPED]`, skip heavy 6-slide production and exit cleanly or ship a lightweight `<200`-char probe instead.
@@ -23,7 +23,7 @@ Step 2 — Strict `>= 18/20` Breakout Gate (Zero Noise):
 
 Step 3 — Full Fast-Lane Execution into Morning Commute Peak (If `>= 18/20`):
 1. Apply workflow 02 steps 3 through 5 with the verified scenario. Use the same profile feedback, tournament, presentation choice, approval tier, media inspection and confirmation checks. Skip heavy work during a breaker.
-2. Log the topic immediately in `intel/HISTORY.md` for deduplication. Record the observed action only after publication.
+2. Verify the single topic row written by step 5 in `intel/HISTORY.md`. Never append it twice. Record the observed action only after publication.
 ```
 
 > **Note for Laptop Users:** Local scheduled tasks only trigger on time if your machine is awake. On macOS, schedule an automatic wake 5 minutes earlier while plugged in (`sudo pmset repeat wakeorpoweron MTWRFSU 08:10:00`), or run this workflow on an always-on linked server/VPS.

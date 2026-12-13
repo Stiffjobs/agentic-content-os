@@ -8,7 +8,7 @@
 ## Prompt to Give Your Local Agent
 
 ```text
-Run Workflow 03 (First-Hand Creative & Ad Library Sweep) following AGENTS.md, HOOK_LAB.md, and intel/SOURCES.md.
+Run Workflow 03 (First-Hand Creative & Ad Library Sweep) using [03 context](../SKILL.md).
 
 Scope Guardrail:
 - Read-only browser research ONLY. Do NOT draft or schedule posts in this run (feed verified patterns into `HOOK_LAB.md` / `intel/SOURCES.md` for Workflow 02 to consume).
@@ -31,6 +31,6 @@ Pair each strong example with a weak one from the same account. Compare their st
 4. Speed to Open Loop: how does the 0–2.5s visual + spoken frame lock attention on muted mobile feeds?
 
 Step 4 — Update Research Bank:
-- Append aggregate evidence, counterexamples and recurring new probe codes as tentative hypotheses to `HOOK_LAB.md`.
+- Replace the current research hypothesis per probe in `HOOK_LAB.md`. Keep aggregate evidence and counterexamples in a dated research report.
 - Pass the best supported structure and its control to workflow 02. Do not draft copy or count external data as brand outcomes.
 ```
