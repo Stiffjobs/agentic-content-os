@@ -14,6 +14,7 @@ import sqlite3
 import sys
 
 import brand_policy as brand
+import creative_learning as creative
 
 from policy_engine import get_breaker_config, check_zero_pii, is_breaker_active, is_in_cooldown, load_state
 
@@ -60,6 +61,9 @@ def check_choice(row, cfg, state, platform, planning=False):
             presentation=policy["presentation"].get(scenario, []),
             hook=families.get(scenario, []) if planning else {"other"}.union(*families.values()),
         )
+        creative.validate_tags(row, platform)
+        for tag in {"formula", *creative.REEL} & row.keys():
+            fields[tag] = (row[tag],)
     require(row.keys() == {"kind", *fields}, "Expected only kind and " + ", ".join(fields))
     for field, allowed in fields.items():
         require(isinstance(row[field], str) and row[field] in allowed, f"Invalid {field}")
@@ -152,12 +156,16 @@ def record(db, batch, cfg, state, platform, correct, now):
                 )
                 row.pop("kind")
                 required = MEASURES | ({"views"} if kind == "post" else set())
-                require(required <= row.keys() <= required | OPTIONAL, "Missing or unknown outcome metric")
+                allowed = required | OPTIONAL | (creative.COUNTERS if kind == "post" else set())
+                require(required <= row.keys() <= allowed, "Missing or unknown outcome metric")
                 check_counts(row, row)
+                creative.validate_counts(row, platform)
                 require(row.get("author", 0) <= row["responses"], "Author responses exceed responses")
                 require(row["qualified"] <= row["responses"], "Qualified replies exceed responses")
             else:
                 choice = row.copy()
+                if kind == "post" and "prediction" in choice:
+                    creative.validate_prediction(choice.pop("prediction"))
                 if kind == "scan":
                     check_counts(row, ["seen", "eligible"])
                     require(choice.pop("eligible") <= choice.pop("seen"), "Eligible exceeds seen")
@@ -375,6 +383,9 @@ def compare(options, events, mature, cfg, state, platform, totals):
     if not ready and base["kind"] != "scan":
         # Transfer evidence only within the same need or story scenario.
         fixed = {"kind", axis, "scenario" if base["kind"] == "post" else "target"}
+        if axis in {"formula", *creative.REEL}:
+            # Borrow across topics and personas, never across creative treatments.
+            fixed.update(base.keys() - {"topic", "persona"})
         if base.get("source") in OWN:
             fixed.add("source")
         for r in ranking:
@@ -445,7 +456,7 @@ def plan(events, cfg, state, platform, options, now, totals):
             if (
                 brand.ZERO_SIGNAL_FIELDS <= m.keys()
                 and m["views"] >= get_breaker_config(state)["earlyWarnMinViews"]
-                and not any(value for key, value in m.items() if key != "views")
+                and not any(value for key, value in m.items() if key != "views" and key not in creative.COUNTERS)
             ):
                 warnings.append(dict(ref, action="test_new_opener"))
         if 48 in row:
@@ -470,9 +481,29 @@ def plan(events, cfg, state, platform, options, now, totals):
         reverse=True,
     )
     report["topicSignals"] = report["topicSignals"][:5]
+    posts = [r for r in mature if r["kind"] == "post"]
+    weights = state["policyConfig"]["rewardWeights"]
+    report["calibration"] = creative.calibration(posts, lambda r: summarize([r], policy, weights)["score"])
+    if platform == "instagram":
+        report["reelDiagnostics"] = creative.diagnostics(posts, policy)
+    report["discoveries"] = discovered_posts(posts, policy, weights)
     if options is not None:
         report["test"] = compare(options, events, mature, cfg, state, platform, totals)
     return report
+
+
+def discovered_posts(posts, policy, weights):
+    groups = defaultdict(list)
+    for row in posts:
+        if creative.discovery(row.get("formula", "")):
+            groups[row["scenario"], row["format"], row["hook"], row["formula"]].append(row)
+    candidates = []
+    for (scenario, fmt, hook, formula), rows in groups.items():
+        stats = summarize(rows, policy, weights)
+        if (stats["ready"] and not stats["negativeActions"] and not stats["declining"]
+                and len({r["day"] for r in rows if positive(r[48])}) >= policy["minDays"]):
+            candidates.append(dict(scenario=scenario, format=fmt, hook=hook, formula=formula, **stats))
+    return candidates
 
 
 def profile_store(cfg, profile):
@@ -555,6 +586,67 @@ def rank_posts(survivors, cfg, context, scenario, fmt):
     return test
 
 
+def pick(profile, context, tournament, judged, fixed_hook, designs, alternate=None):
+    """Rerank gate-passing candidates with observed score reliability, then apply family evidence."""
+    cfg, state = config(), load_state()
+    platform, _ = profile_store(cfg, profile)
+    topic, persona, scenario, fmt, presentation = context
+    report = read_plan(cfg, state, profile)
+    weights = report["calibration"].get(fmt, {})
+    require(not tournament.get("diversityWarnings"), "Repair the tournament first")
+    pool = tournament["survivors"]
+    scores = creative.score_pool(pool, weights, judged)
+    require(isinstance(designs, list) and len(designs) == len(pool), "Tag each survivor in original order")
+    expected = {"formula", *creative.REEL} if platform == "instagram" else {"formula"}
+    choices = {}
+    for item in scores:
+        raw = pool[item["index"]]
+        require(raw["account"] == "official" and raw["platform"] ==
+                {"threads": "threads", "instagram": "ig_reel"}[platform], "Wrong account or platform")
+        hook = item["hook"]
+        choice = dict(kind="post", topic=topic, persona=persona, scenario=scenario,
+                      format=fmt, presentation=presentation, hook=hook)
+        design = designs[item["index"]]
+        require(isinstance(design, dict) and design.keys() == expected, "Expected formula and applicable Reel tags")
+        check_choice(dict(choice, **design), cfg, state, platform, planning=True)
+        choices[hook] = choice
+    if tournament.get("feedback") is not None:
+        original = tournament["feedback"]["next"]
+        require(original == choices.get(original["hook"]), "Tournament context mismatch")
+    test = None
+    if fixed_hook is not None:
+        require(fixed_hook in choices, "Missing passing control family")
+        family = fixed_hook
+    elif len(choices) > 1:
+        test = read_plan(cfg, state, profile, list(choices.values()))["test"]
+        family = test["next"]["hook"]
+    else:
+        family = next(iter(choices))
+    shortlist = [item for item in scores if item["hook"] == family]
+    variants, sources = [], []
+    for item in shortlist:
+        option = dict(choices[family], **designs[item["index"]])
+        if option not in variants:
+            variants.append(option)
+            sources.append(item)
+    # Keep the approved caption, its raw forecast and the other three Reel elements identical.
+    if alternate is not None:
+        require(fixed_hook and platform == "instagram" and len(shortlist) == 1 and
+                isinstance(alternate, dict) and len(alternate) == 1 and alternate.keys() <= creative.REEL.keys(),
+                "Use one alternate Reel element with one passing fixed-family caption")
+        variants.append(dict(variants[0], **alternate))
+        sources.append(sources[0])
+    design_test = None
+    selected = variants[0]
+    if len(variants) > 1:
+        require(fixed_hook is not None, "Fix the family with --hook before testing creative variants")
+        design_test = read_plan(cfg, state, profile, variants)["test"]
+        selected = design_test["next"]
+    winner = sources[variants.index(selected)]
+    return dict(index=winner["index"], action=dict(selected, prediction=winner["prediction"]),
+                ranking=scores, calibration=weights, test=test, designTest=design_test)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -562,10 +654,31 @@ def main():
     record_cmd.add_argument("--correct", action="store_true", help="Replace a verified erroneous row")
     plan_cmd = sub.add_parser("plan", help="Report pending actions, cold budget and topic signals")
     plan_cmd.add_argument("--rank", action="store_true", help="Compare alternatives from a JSON array on stdin")
-    for command in (record_cmd, plan_cmd):
+    catalog = sub.add_parser("formulas", help="Show applicable Traditional Chinese writing patterns")
+    catalog.add_argument("--scenario", required=True)
+    audit = sub.add_parser("audit", help="Compare anonymous reference cohorts from stdin, read only")
+    selection = sub.add_parser("pick", help="Read a passing tournament JSON on stdin and freeze raw scores")
+    selection.add_argument("--context", nargs=5, required=True, metavar=("TOPIC", "PERSONA", "SCENARIO", "FORMAT", "PRESENTATION"))
+    selection.add_argument("--judged", action="store_true", help="Only with a completed blind judge round")
+    selection.add_argument("--designs", type=json.loads, required=True, help="JSON tag objects in survivor order")
+    selection.add_argument("--alternate", type=json.loads, help="One alternate Reel element for the same caption")
+    selection.add_argument("--hook", help="Hold this passing family fixed for a different test")
+    for command in (record_cmd, plan_cmd, catalog, audit, selection):
         command.add_argument("profile", help="Non-personal key in allowlistedProfiles")
     args = parser.parse_args()
-    if args.command == "record":
+    if args.command == "formulas":
+        cfg = config()
+        profile_store(cfg, args.profile)
+        families = cfg["scoring"]["scenarioHookFamilies"][args.scenario]
+        local = read_plan(cfg, load_state(), args.profile)["discoveries"]
+        result = dict(catalog=creative.guide(families),
+                      localCandidates=[r for r in local if r["scenario"] == args.scenario and r["hook"] in families])
+    elif args.command == "audit":
+        profile_store(config(), args.profile)
+        result = creative.audit(json.load(sys.stdin))
+    elif args.command == "pick":
+        result = pick(args.profile, args.context, json.load(sys.stdin), args.judged, args.hook, args.designs, args.alternate)
+    elif args.command == "record":
         result = write_batch(args.profile, json.load(sys.stdin), args.correct)
     else:
         options = json.load(sys.stdin) if args.rank else None
@@ -579,5 +692,5 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyError, TypeError, ValueError, sqlite3.Error, AttributeError) as exc:
-        message = str(exc) if isinstance(exc, FeedbackError) else "Check input and configuration"
+        message = str(exc) if isinstance(exc, (FeedbackError, creative.CreativeError)) else "Check input and configuration"
         sys.exit(f"Feedback error: {message}")

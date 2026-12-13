@@ -1,6 +1,6 @@
 # Agentic Content OS — Self-Improving Content Iteration System for Local AI Agents
 
-For multiple brands, see [tested local releases and brand isolation](./SYNC.md).
+See [creative tests](./workflows/creative-tests.md) for 26 Traditional Chinese hook patterns, Reel comparisons, discovery and calibration from observed results. For multiple brands, see [tested local releases and brand isolation](./SYNC.md).
 
 A drop-in, file-based, **Real-to-Sim-to-Real** content research, verification, publishing, and continuous iteration system designed for **any local agentic tool** (Claude Code, Codex CLI, Cursor, OpenCode, Antigravity, Windsurf, etc.).
 

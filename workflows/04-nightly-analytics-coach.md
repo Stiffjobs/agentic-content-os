@@ -6,9 +6,12 @@ Run at L0. Read `HOOK_LAB.md` active directives, `AGENTS.md`, `GRAVEYARD.md` and
 
 - Run `python3 tools/feedback.py plan KEY` per active profile. Query recent posts, sent replies, incoming comments and delivery failures. Check the last 72 hours plus older pending items. Match by original timestamp and type against native history. Backfill confirmed sends that missed recording, including scheduled posts and approved replies. If the match is ambiguous, flag it and leave it pending.
 - Collect cumulative 24-hour and 48-hour outcomes for cold replies, own comments, follow-ups and posts. Use the same observation window on both sides. Use time-filtered events or a saved snapshot. If only a later lifetime total is available, label the gap in `METRICS.md` and exclude it. Never guess missing responses, attribution or exposure.
+- Preserve the pick action and original prediction on confirmed delivery. Use [creative tests](creative-tests.md) to include measured starts, held3, completed and reach where available. Do not infer missing counters.
 - Record the snapshots. Rerun `plan KEY`. Check the count of matured actions against the source. Reconcile duplicates or incorrect tags against the original evidence before `--correct`. Include quiet posts and replies. Update the publication log in `HOOK_LAB.md` for posts.
 
 ## 2. Diagnose the failure before changing the test
+
+Review reelDiagnostics, discoveries and calibration per profile. Compare a weak opening against the later payoff, sharing and attributed outcomes. Treat the suggested next test as a hypothesis. Hold everything but the chosen variable fixed.
 
 Apply the early warnings and breaker in AGENTS.md immediately, including the 12-hour reach check. Count the actual consecutive flagship and zero-growth streaks. Run `python3 tools/policy_engine.py breaker --zero-engagement-streak N --zero-growth-days M`. Wait for the full pause and require verified probe recovery before a reset.
 

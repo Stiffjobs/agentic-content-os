@@ -20,7 +20,8 @@ REGISTRY = PRIVATE / "targets.json"
 JOURNAL = PRIVATE / "pending.json"
 # Explicit lists only. Never copy brand config, strategy, assets or state between workspaces.
 SHARED = (
-    "tools/content_core.py", "tools/feedback.py", "SKILL.md",
+    "tools/content_core.py", "tools/creative_learning.py", "tools/feedback.py", "SKILL.md",
+    "tools/test_creative_learning.py", "workflows/creative-tests.md",
     "workflows/01-daily-signal-patrol.md", "workflows/02-daily-intel-and-produce.md",
     "workflows/03-weekly-browser-creative-sweep.md", "workflows/04-nightly-analytics-coach.md",
     "workflows/05-cycle-review-and-calibrate.md", "workflows/06-overnight-breaking-radar.md",

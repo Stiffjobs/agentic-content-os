@@ -41,6 +41,8 @@ Step 3 — Real-to-Sim Creative Simulator Drift Check (`eval_creative.py calibra
   4. Recheck on a later held-out cohort. Report pair count, coverage and unresolved drift. Keep a change only if it also improves future decisions. Never repeatedly tune on the same examples to clear a threshold.
 
 Step 4 — Context Hygiene & Plan Next 70/30 Exploit/Explore Cycle:
+- Run [creative tests](creative-tests.md) per authorized profile. Review both tails and unclassified structures using workflow 03 on available permitted observations. Use read-only public research only where authorized. If unavailable, mark the gap. Compare discoveries against local controls, retire losing patterns and carry one candidate forward to workflow 02.
+- Check plan calibration against newly matured pairs, coverage and changes in real qualified outcomes. Keep the live weights computed from confirmed observations separate from the offline benchmark. Never edit shared code or manually increase a weight during a scheduled run.
 - Revisit each decision in `HOOK_LAB.md` active directives against the following cohort. Separate cold, own and warm replies. Compare qualified actions per send, marginal yield of later replies and attributed conversions per post. Revert losses. Mark sparse or confounded tests inconclusive. Keep the change and its rollback rule only when fresh evidence supports it.
 - For a recurring execution error, reproduce it in an isolated fixture, fix the owning rule or tool and run `python3 -m unittest discover -s tools`. Never relax the approval or pre-flight gates.
 - **Archive Old Logs:** Move `HOOK_LAB.md` and `METRICS.md` rows older than 7–14 days into `archive/` so active context stays lean (<60 KB total).

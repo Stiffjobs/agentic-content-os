@@ -22,4 +22,6 @@ Use [the feedback protocol](../PLAYBOOK.md) at each decision. Keep today's test 
 
 ## 4. Hand off
 
+Compare successful and unsuccessful scans and replies within the same buyer need at equal age. Include zero eligible results, measured silence, complaints and unmeasured gaps separately. Hand off one contrast to test. Keep public reference observations separate from sent outcomes.
+
 Report reviewed, eligible, sent, skipped by reason, pending approvals and remaining capacity. Pass recurring qualified questions to workflow 02 as anonymized topic hypotheses. Flag negative feedback and missing measurement separately.
