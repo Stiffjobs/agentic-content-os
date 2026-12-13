@@ -233,3 +233,63 @@ class MotionReplay(unittest.TestCase):
         self.assertTrue((shared / "keep.wav").exists())
         self.assertTrue((folder / "out/mix.wav").is_symlink())
         self.assertEqual(op.prune(fb.ROOT, "ig_main")["keptReels"], ["verified"])
+
+    def presenter_fixture(self):
+        from hashlib import sha256
+        root = fb.ROOT
+        assets = root / "assets/ig-host"
+        (assets / "v1").mkdir(parents=True)
+        (assets / "v1/host.js").write_bytes(b"host")
+        (assets / "brand.js").write_bytes(b"brand")
+        (assets / "STYLE.md").write_text("fixture")
+        handle = next(p["handle"] for p in self.cfg["allowlistedProfiles"] if p["key"] == "ig_main")
+        brand = self.cfg["brand"]
+        style = dict(title="Demo", category="Guide", slug="brand-host", profile="ig_main",
+                     format="voiced_reel", handle=handle, brand=brand.get("name") if isinstance(brand, dict) else brand,
+                     brandJsSha256=sha256(b"brand").hexdigest())
+        (assets / "style.json").write_text(json.dumps(style))
+        identity = dict(profile="ig_main", status="ready", revision="v1", voice="Demo", voiceId="speaker",
+                        hostJsSha256=sha256(b"host").hexdigest())
+        (assets / "identity.json").write_text(json.dumps(identity))
+        (root / "HOOK_LAB.md").write_text("")
+        return assets, handle
+
+    def select_host(self):
+        return fb.pick("ig_main", self.context, {"survivors": [fixtures.entry()]}, False,
+                       "proof_number", [fixtures.TAGS], styles=["swiss-motion"],
+                       speaker="brand-host", date="2027-01-06")
+
+    def test_presenter_is_local_and_independent_from_motion(self):
+        self.assertEqual(op.presenter.catalog(fb.ROOT, self.cfg), {})
+        assets, _ = self.presenter_fixture()
+        selection = self.select_host()
+        self.assertEqual(self.choose(["swiss-motion"])["action"], selection["action"])
+        self.reserve(selection, "presenter-demo")
+        folder = fb.ROOT.resolve() / "video/presenter-demo"
+        actor = json.loads((folder / "opuscar.json").read_text())["presenter"]
+        self.assertEqual(actor, selection["presenter"])
+        (folder / "voice").mkdir()
+        cues = folder / "voice/cues.json"
+        cues.write_text('{"voiceId":"wrong"}')
+        with self.assertRaises(op.presenter.PresenterError):
+            op.presenter.verify(folder, actor)
+        cues.write_text('{"voiceId":"speaker"}')
+        op.presenter.verify(folder, actor)
+        (folder / "brand.js").write_text("edited")
+        with self.assertRaises(op.presenter.PresenterError):
+            op.presenter.verify(folder, actor)
+        with self.assertRaises(op.presenter.PresenterError):
+            op.presenter.catalog(fb.ROOT, dict(self.cfg, brand="unrelated"))
+
+    def test_presenter_rechecks_slot_and_assets(self):
+        assets, handle = self.presenter_fixture()
+        selection = self.select_host()
+        log = fb.ROOT / "HOOK_LAB.md"
+        log.write_text(f"| 2027-01-05 | `{handle}` IG Reel | example | [host:v1] | title | - | - | scheduled |")
+        with self.assertRaises(op.presenter.PresenterError):
+            self.reserve(selection, "blocked")
+        self.assertFalse((fb.ROOT / "video/blocked").exists())
+        log.write_text("")
+        (assets / "v1/host.js").write_text("edited")
+        with self.assertRaises(op.presenter.PresenterError):
+            self.select_host()

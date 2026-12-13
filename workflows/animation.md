@@ -14,6 +14,15 @@
 4. 預設名單適用於以程式繪製的短片。用 `python3 tools/opuscar.py catalog` 看完整清單。有充足證據和素材才指定其他候選，例如 `--styles paper-popup microgame assembly-line-diagram`。先核對所需影像、資料、權利、套件和預算。若候選全被排除，換適合的手法或延後，不清空歷史。
 5. 讀取選稿輸出的 `action.motion`、`opuscar.guide` 與 `opuscar.alternatives`。看兩種不同的分鏡方向，確認主體、鏡頭路徑、場景轉換至少兩項與上一支有實質差別。只換配色、字型、圖片或片頭不算。風格不合就重新縮小候選再選，禁止自行覆寫標籤。
 
+## 品牌講者
+
+`python3 tools/opuscar.py catalog` 也列出本地設定的講者（`family=presenter`）。沒有講者的工作區維持原流程，禁止借用其他品牌的人物、識別或聲音。
+
+1. 只在品牌策略允許且通過斷路器時使用。先核對正式排程、在製影片和 `python3 tools/opuscar.py presenter KEY YYYY-MM-DD`。日期為預定發布的品牌當地日期。已佔時段或前後三支有講者時順延。一般版略過講者參數。
+2. 選講者時在原 `feedback.py pick` 指令加 `--presenter SLUG --date YYYY-MM-DD`。保留完整輸出。講者與場景動態分開，`--styles` 只填原動畫名稱，動態冷卻、評分與 action 原樣保留。
+3. 依講者 guide、原動態指南與本地聲線製作。start 重新檢查後把本品牌 host.js、brand.js 和講者資料放進新專案。檢核字標、圖示、成片角色、口型、手勢及字幕位置。video 和 finish 讀取 `voice/cues.json` 的 voiceId。排程前再跑 `python3 tools/opuscar.py presenter KEY YYYY-MM-DD --project SLUG`（此處 SLUG 是專案名）。日期或角色有變重做選擇，絕不手改舊資料繞過檢查。
+4. HOOK_LAB 原列記 `[host:v1]`（實際版本）或 `[host:none]`，已排只避重，實發才回收。24h、48h 分開看同窗 3 秒留存、整體完播、可歸因追蹤與品牌目標，缺資料留待查。控制其他變因再比較講者有無出鏡。
+
 ## 交給品牌的影片設計者
 
 把完整 pick JSON 暫存於品牌本地。KEY 替換成帳號代碼，SLUG 是不含個資的新專案名。

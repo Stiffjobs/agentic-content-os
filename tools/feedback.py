@@ -16,6 +16,7 @@ import sys
 import brand_policy as brand
 import creative_learning as creative
 import opuscar
+import presenter
 
 from policy_engine import get_breaker_config, check_zero_pii, is_breaker_active, is_in_cooldown, load_state
 
@@ -606,11 +607,15 @@ def rank_posts(survivors, cfg, context, scenario, fmt):
     return test
 
 
-def pick(profile, context, tournament, judged, fixed_hook, designs, alternate=None, styles=None, avoid=None):
+def pick(profile, context, tournament, judged, fixed_hook, designs, alternate=None, styles=None, avoid=None,
+         speaker=None, date=None):
     """Rerank gate-passing candidates with observed score reliability, then apply family evidence."""
     cfg, state = config(), load_state()
     platform, _ = profile_store(cfg, profile)
     topic, persona, scenario, fmt, presentation = context
+    require(bool(speaker) == bool(date), "Use --presenter and --date together")
+    if speaker:
+        require(platform == "instagram" and fmt == "voiced_reel", "Presenter requires an IG voiced_reel")
     report = read_plan(cfg, state, profile)
     weights = report["calibration"].get(fmt, {})
     require(not tournament.get("diversityWarnings"), "Repair the tournament first")
@@ -674,6 +679,8 @@ def pick(profile, context, tournament, judged, fixed_hook, designs, alternate=No
             options = [dict(selected, motion=name) for name in names]
             motion_test = read_plan(cfg, state, profile, options)["test"]
             slug = motion_test["next"]["motion"]
+        if speaker:
+            result["presenter"] = presenter.choose(ROOT, cfg, state, profile, speaker, date)
         action["motion"] = slug
         result["opuscar"] = dict(**opuscar.describe(slug), recent=report["recentMotion"],
                                  alternatives=[s for s in names if s != slug], test=motion_test)
@@ -697,6 +704,8 @@ def main():
     selection.add_argument("--context", nargs=5, required=True, metavar=("TOPIC", "PERSONA", "SCENARIO", "FORMAT", "PRESENTATION"))
     selection.add_argument("--judged", action="store_true", help="Only with a completed blind judge round")
     selection.add_argument("--designs", type=json.loads, required=True, help="JSON tag objects in survivor order")
+    selection.add_argument("--presenter", help="Optional local presenter from opuscar.py catalog")
+    selection.add_argument("--date", help="Local publication date for the presenter, YYYY-MM-DD")
     selection.add_argument("--styles", nargs="+", help="Restrict motion to these suitable Opuscar slugs")
     selection.add_argument("--avoid", nargs="+", help="Also exclude motion families near this scheduled slot")
     selection.add_argument("--alternate", type=json.loads, help="One alternate Reel element for the same caption")
@@ -716,7 +725,7 @@ def main():
         result = creative.audit(json.load(sys.stdin))
     elif args.command == "pick":
         result = pick(args.profile, args.context, json.load(sys.stdin), args.judged, args.hook, args.designs, args.alternate,
-                      args.styles, args.avoid)
+                      args.styles, args.avoid, args.presenter, args.date)
     elif args.command == "record":
         result = write_batch(args.profile, json.load(sys.stdin), args.correct, args.project)
     else:
@@ -731,5 +740,5 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyError, TypeError, ValueError, sqlite3.Error, AttributeError) as exc:
-        message = str(exc) if isinstance(exc, (FeedbackError, creative.CreativeError, opuscar.MotionError)) else "Check input and configuration"
+        message = str(exc) if isinstance(exc, (FeedbackError, creative.CreativeError, opuscar.MotionError, presenter.PresenterError)) else "Check input and configuration"
         sys.exit(f"Feedback error: {message}")

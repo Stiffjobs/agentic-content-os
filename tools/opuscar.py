@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 import audio_timing
+import presenter
 
 REV = "439b98af08b04400f8fd8a8dd19cd773c0c96532"
 REMOTE = "https://github.com/lemomo-ai/lemo-opuscar.git"
@@ -338,11 +339,13 @@ def production(args):
     folder = project(fb.ROOT, args.project)
     meta = folder / "opuscar.json"
     if args.command == "start":
-        action = json.load(sys.stdin)["action"]
+        saved = json.load(sys.stdin)
+        action = saved["action"]
     else:
         saved = json.loads(meta.read_text())
         require(saved["profile"] == args.profile and saved["revision"] == REV, "Check the reservation")
         action = saved["action"]
+    host = saved.get("presenter")
     choice = dict(action)
     fb.creative.validate_prediction(choice.pop("prediction"))
     fb.check_choice(choice, cfg, state, platform, planning=True)
@@ -356,11 +359,21 @@ def production(args):
         with (fb.ROOT / "state" / ".opuscar.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             shortlist(choice, fb.read_plan(cfg, state, args.profile)["recentMotion"], [slug])
+            if host is not None:
+                current = presenter.choose(fb.ROOT, cfg, state, args.profile, host["style"], host["date"])
+                require(current == host, "Presenter changed since selection")
             folder.mkdir()
             data = dict(profile=args.profile, created=dt.datetime.now(dt.timezone.utc).isoformat(),
                         revision=REV, action=action)
-            meta.write_text(json.dumps(data, indent=2) + "\n")
+            if host is not None:
+                presenter.attach(fb.ROOT, folder, host)
+                data["presenter"] = host
+            meta.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         return dict(**describe(slug), project=str(folder), library=str(LIB))
+    if host is not None:
+        current = presenter.choose(fb.ROOT, cfg, state, args.profile, host["style"], host["date"])
+        require(current == host, "Presenter settings changed")
+        presenter.verify(folder, host, voice=args.command != "stills")
     require((folder / "index.html").is_file() and (folder / "TREATMENT.md").is_file(),
             "Write the original treatment and scene code first")
     if args.command == "finish":
@@ -397,6 +410,10 @@ def main():
     commands = cli.add_subparsers(dest="command", required=True)
     for name in ("install", "status", "catalog"):
         commands.add_parser(name)
+    speaker = commands.add_parser("presenter", help="Check local presenter eligibility or preflight")
+    speaker.add_argument("profile")
+    speaker.add_argument("date")
+    speaker.add_argument("--project")
     prune_cmd = commands.add_parser("prune")
     prune_cmd.add_argument("profile")
     prune_cmd.add_argument("--keep", type=int, default=4)
@@ -412,12 +429,28 @@ def main():
             sub.add_argument("--fps", type=int, choices=audio_timing.FPS, default=24)
             sub.add_argument("--bpm", type=float, help="Known score tempo for verification")
     args = cli.parse_args()
+    if args.command == "presenter":
+        import feedback as fb
+        cfg = fb.config()
+        local = presenter.catalog(fb.ROOT, cfg)
+        require(len(local) == 1, "No presenter configured here")
+        info = presenter.plan(fb.ROOT, cfg, fb.load_state(), args.profile, next(iter(local)), args.date)
+        if args.project:
+            folder = project(fb.ROOT, args.project)
+            saved = json.loads(presenter.read(folder, "opuscar.json"))
+            require(saved["profile"] == args.profile and info["slot"] == "candidate" and
+                    saved.get("presenter") == info, "Project presenter or planned date mismatch")
+            presenter.verify(folder, info)
+        return dict(**info, hostCandidate=info["slot"] == "candidate")
     if args.command == "install":
         install()
     if args.command in ("install", "catalog", "status"):
         styles = library()
         if args.command == "catalog":
-            return styles
+            import feedback as fb
+            local = presenter.catalog(fb.ROOT, fb.config())
+            require(not (local.keys() & styles.keys()), "Presenter conflicts with a motion name")
+            return {**styles, **local}
         require((LIB / ".venv/bin/python").is_file() and (LIB / "node_modules/playwright-core").is_dir(),
                 "Missing render dependencies. Run install")
         return dict(revision=REV, library=str(LIB), styles=len(styles),
@@ -434,4 +467,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(main(), indent=2, ensure_ascii=False))
     except (KeyError, TypeError, ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
-        sys.exit(str(exc) if isinstance(exc, (MotionError, audio_timing.TimingError)) else "Check local policy, project inputs and Opuscar installation")
+        sys.exit(str(exc) if isinstance(exc, (MotionError, audio_timing.TimingError, presenter.PresenterError)) else "Check local policy, project inputs and Opuscar installation")

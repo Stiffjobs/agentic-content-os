@@ -25,7 +25,7 @@ SHARED = (
     "tools/audio_timing.py", "tools/test_audio_timing.py", "workflows/audio.md",
     "tools/maintenance.py", "tools/test_maintenance.py",
     "tools/rotate_logs.py", "tools/test_rotate_logs.py", "workflows/feedback.md",
-    "tools/opuscar.py", "tools/test_opuscar.py", "workflows/animation.md",
+    "tools/presenter.py", "tools/opuscar.py", "tools/test_opuscar.py", "workflows/animation.md",
     "workflows/01-daily-signal-patrol.md", "workflows/02-daily-intel-and-produce.md",
     "workflows/03-weekly-browser-creative-sweep.md", "workflows/04-nightly-analytics-coach.md",
     "workflows/05-cycle-review-and-calibrate.md", "workflows/06-overnight-breaking-radar.md",
