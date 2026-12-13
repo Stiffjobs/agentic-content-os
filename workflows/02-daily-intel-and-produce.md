@@ -48,6 +48,6 @@ Step 5 — Mandatory Live Queue Rebalance & Idempotent Scheduling:
 - Check Time-Word Integrity: never leave "today/yesterday" copy queued >24h out.
 - Rebalance the scheduled queue: fast-track `>= 18/20` signals into `< 24h`, push back evergreen posts, and cancel/upgrade any queued slot whose format just proved weak in live telemetry.
 - BEFORE every publish/schedule call (and before any retry), call `list_posts` to guarantee ZERO duplicates.
-- Record confirmed live posts through `feedback.py record KEY`. For scheduled work, preserve the factors in the local draft and let workflow 04 confirm delivery. Add the exact sanitized first line and profile key in brackets to the HOOK_LAB publication log in publication order. Include adjacent scheduled openers in the pre-flight review.
+- Record confirmed live posts through `feedback.py record KEY`. For Opuscar use [the project binding and cleanup steps](animation.md#回收). For scheduled work, preserve the factors in the local draft and let workflow 04 confirm delivery. Add the exact sanitized first line and profile key in brackets to the HOOK_LAB publication log in publication order. Include adjacent scheduled openers in the pre-flight review.
 - Upsert each topic once in `intel/HISTORY.md` as `| YYYY-MM-DD | Topic | Angle |` (keywords and one sentence, ≤80 characters combined). Split multi-topic batches. Keep delivery status in the queue and sources, links and rationale in the dated intel report. Return a concise summary.
 ```

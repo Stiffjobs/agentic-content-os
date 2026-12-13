@@ -102,7 +102,7 @@ def timestamp(value):
     return at.astimezone(dt.timezone.utc)
 
 
-def record(db, batch, cfg, state, platform, correct, now):
+def record(db, batch, cfg, state, platform, correct, now, reel=None):
     changed = 0
     with db:
         db.execute(
@@ -146,6 +146,10 @@ def record(db, batch, cfg, state, platform, correct, now):
                 db.execute(
                     "UPDATE events SET at=? WHERE kind=? AND at=? AND slot=?", (target.isoformat(), kind, at.isoformat(), slot)
                 )
+                if kind == "post" and db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reel_publications'").fetchone():
+                    db.execute("UPDATE reel_publications SET at=? WHERE at=? AND slot=?",
+                               (target.isoformat(), at.isoformat(), slot))
                 changed += 1
                 continue
             hours = row.pop("hours", 0)
@@ -184,6 +188,9 @@ def record(db, batch, cfg, state, platform, correct, now):
                 require(correct, "Conflicting snapshot. Verify the source before using --correct")
             db.execute("INSERT OR REPLACE INTO events VALUES (?,?,?,?,?)", (*key, value))
             changed += 1
+        if reel:
+            # Also bind on an idempotent replay after delivery reconciliation.
+            opuscar.bind_publication(db, reel, now)
     return {"changed": changed}
 
 
@@ -543,13 +550,18 @@ def config():
     return json.loads((ROOT / "config.json").read_text())
 
 
-def write_batch(profile, batch, correct=False):
+def write_batch(profile, batch, correct=False, project=None):
     cfg = config()
     platform, path = profile_store(cfg, profile)
     require(isinstance(batch, list) and batch, "Supply a nonempty JSON array")
     check_zero_pii(json.dumps(batch), "feedback")
+    reel = None
+    if project is not None:
+        require(platform == "instagram" and len(batch) == 1 and isinstance(batch[0], dict),
+                "Supply one confirmed Instagram post for this project")
+        reel = opuscar.publication(ROOT, profile, project, batch[0])
     with closing(sqlite3.connect(path)) as db:
-        return record(db, batch, cfg, load_state(), platform, correct, dt.datetime.now(dt.timezone.utc))
+        return record(db, batch, cfg, load_state(), platform, correct, dt.datetime.now(dt.timezone.utc), reel)
 
 
 def route_post(c, result, recent, profile, scenario):
@@ -674,6 +686,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     record_cmd = sub.add_parser("record", help="Read actions or snapshots as a JSON array on stdin")
+    record_cmd.add_argument("--project", help="Bind one confirmed Reel to its verified Opuscar project")
     record_cmd.add_argument("--correct", action="store_true", help="Replace a verified erroneous row")
     plan_cmd = sub.add_parser("plan", help="Report pending actions, cold budget and topic signals")
     plan_cmd.add_argument("--rank", action="store_true", help="Compare alternatives from a JSON array on stdin")
@@ -705,7 +718,7 @@ def main():
         result = pick(args.profile, args.context, json.load(sys.stdin), args.judged, args.hook, args.designs, args.alternate,
                       args.styles, args.avoid)
     elif args.command == "record":
-        result = write_batch(args.profile, json.load(sys.stdin), args.correct)
+        result = write_batch(args.profile, json.load(sys.stdin), args.correct, args.project)
     else:
         options = json.load(sys.stdin) if args.rank else None
         if args.rank:

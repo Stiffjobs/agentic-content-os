@@ -38,4 +38,8 @@ python3 tools/opuscar.py finish KEY SLUG --fps 24 --cover 0.5
 
 ## 回收
 
-確認發布後才將 action 連同 motion、實際時間和 slot 交給 record，並執行 `python3 tools/opuscar.py prune KEY` 清除已完成專案的中間大檔（`out/video.mp4`、`out/mix.wav`、`voice/`、`stills*/`）與超過最近四支的舊 `out/reel.mp4`；未完成草稿與最近四支成品會保留供構圖去重比對。重算 `plan KEY --rank` 時，若測試動畫，候選只改 motion，其餘欄位固定。若測試口播、畫面字或其他因素，使用同風格的歷史對照，必要時待冷卻結束以 `--styles` 指定。缺少可比對照就留作觀察。依 48 小時合格行動、可歸因轉換與負面回饋調整下次選擇，留存只協助定位問題。勿把風格分數跨品牌搬用。
+確認實際發布的檔案與專案成品一致後，以 `python3 tools/feedback.py record KEY --project SLUG` 記錄單筆原始 action，含 motion、prediction、實際發布時間 at 和 slot。已記帳但漏綁可核對後重送相同紀錄。檔案、帳號或動作無法對應就保留待查，不得為了清理改寫實績。
+
+接著執行 `python3 tools/maintenance.py KEY --after-post`。清理只處理帳本、專案與檔案指紋相符的已發布影片，保留最近四支成品、未確認專案、舊版無憑證的影片及原始碼。若中斷，下一輪每日檢查會補做。
+
+重算 `plan KEY --rank` 時，若測試動畫，候選只改 motion，其餘欄位固定。若測試口播、畫面字或其他因素，使用同風格的歷史對照，必要時待冷卻結束以 `--styles` 指定。缺少可比對照就留作觀察。依 48 小時合格行動、可歸因轉換與負面回饋調整下次選擇，留存只協助定位問題。勿把風格分數跨品牌搬用。

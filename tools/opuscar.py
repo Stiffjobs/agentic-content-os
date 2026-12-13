@@ -9,7 +9,8 @@ import math
 import os
 from pathlib import Path
 import re
-import shutil
+import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 
@@ -179,60 +180,147 @@ def review(folder, profile):
                 reviewLayout=any(n >= 4 for n in matches))
 
 
-def _remove_path(target, root):
-    if not target.exists() or target.is_symlink():
-        return 0, 0
-    resolved = target.resolve()
-    if not resolved.is_relative_to(root):
+def reel_digest(path):
+    require(path.resolve() == path and path.is_file() and path.stat().st_size, "Missing or unsafe final Reel")
+    digest = sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def publication(root, profile, name, row):
+    """Called only for an explicit, single confirmed post, never on a render or reservation."""
+    folder = project(root, name)
+    path = folder / "opuscar.json"
+    require(path.resolve() == path and path.is_file(), "Missing project reservation")
+    meta = json.loads(path.read_text())
+    action = {k: v for k, v in row.items() if k not in ("at", "slot", "hours")}
+    require(meta.get("profile") == profile and action.get("kind") == "post"
+            and action.get("format") == "voiced_reel" and action.get("motion") in FAMILY
+            and action == meta.get("action") and row.get("hours", 0) == 0, "Check the delivered project and action")
+    at = dt.datetime.fromisoformat(row["at"].replace("Z", "+00:00"))
+    require(at.tzinfo and at >= dt.datetime.fromisoformat(meta["created"]), "Check publication time")
+    return (name, at.astimezone(dt.timezone.utc).isoformat(), row.get("slot", 0),
+            reel_digest(folder / "out/reel.mp4"))
+
+
+def bind_publication(db, reel, now):
+    db.execute("""CREATE TABLE IF NOT EXISTS reel_publications (
+        project TEXT PRIMARY KEY, at TEXT NOT NULL, slot INTEGER NOT NULL, digest TEXT NOT NULL,
+        confirmed REAL NOT NULL, UNIQUE(at, slot))""")
+    existing = db.execute("SELECT project, at, slot, digest FROM reel_publications "
+                          "WHERE project=? OR (at=? AND slot=?)", reel[:3]).fetchall()
+    require(not existing or existing == [reel], "Conflicting project or delivery. Verify before cleanup")
+    if not existing:
+        db.execute("INSERT INTO reel_publications VALUES (?,?,?,?,?)", (*reel, now.timestamp()))
+
+
+def deliveries(root, profile):
+    path = root / "state" / f"feedback-{profile}.sqlite3"
+    require(path.resolve() == path, "Unsafe feedback store")
+    if not path.is_file():
+        return {}
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reel_publications'").fetchone():
+            return {}
+        return {name: (at, slot, digest, confirmed, json.loads(data))
+                for name, at, slot, digest, confirmed, data in db.execute(
+                    """SELECT p.project, p.at, p.slot, p.digest, p.confirmed, e.data
+                       FROM reel_publications p JOIN events e ON p.at=e.at AND p.slot=e.slot
+                       WHERE e.hours=0 AND e.kind='post'""")}
+
+
+def intermediates(folder):
+    for name in ("video.mp4", "mix.wav", "render-timing.json"):
+        file = folder / "out" / name
+        if file.is_file():
+            yield file
+    # Only walk render output folders. Never delete scripts or follow shared paths.
+    for parent in folder.iterdir():
+        if parent.is_symlink() or not parent.is_dir():
+            continue
+        if parent.name == "voice" or parent.name.startswith("stills"):
+            yield parent
+    for directory in (folder / "audio/out", folder / "out/bundle"):
+        if directory.is_dir():
+            yield directory
+
+
+def remove_generated(target, confirmed):
+    if target.resolve() != target or not target.exists() or target.stat().st_mtime > confirmed:
         return 0, 0
     if target.is_file():
         size = target.stat().st_size
         target.unlink()
         return 1, size
-    if target.is_dir():
-        size = sum(f.stat().st_size for f in target.rglob("*") if f.is_file() and not f.is_symlink())
-        shutil.rmtree(target)
-        return 1, size
-    return 0, 0
+    if not target.is_dir():
+        return 0, 0
+    count = size = 0
+    for child in target.iterdir():
+        if child.is_symlink() or child.name == "node_modules":
+            continue
+        if child.is_dir() or child.suffix.lower() in {".wav", ".mp3", ".m4a", ".png", ".jpg", ".webp"}:
+            n, freed = remove_generated(child, confirmed)
+            count += n
+            size += freed
+    if not any(target.iterdir()):
+        target.rmdir()
+    return count, size
 
 
 def prune(root, profile, keep=4):
+    with open(__file__, "rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _prune(root, profile, keep)
+
+
+def _prune(root, profile, keep):
     require(isinstance(keep, int) and keep >= 4, "Keep at least 4 completed Reels for composition review")
-    video_root = root.resolve() / "video"
+    require(re.fullmatch("[a-z][a-z_]{1,39}", profile), "Invalid profile key")
+    root = root.resolve()
+    video_root = root / "video"
+    require(video_root.resolve() == video_root, "Unsafe video root")
+    records = deliveries(root, profile)
     done = []
-    if video_root.is_dir():
-        for path in video_root.glob("*/opuscar.json"):
-            folder = path.parent
-            reel = folder / "out/reel.mp4"
-            if path.is_symlink() or folder.is_symlink() or reel.is_symlink():
-                continue
-            if path.resolve() != path or not reel.is_file():
-                continue
-            meta = json.loads(path.read_text())
-            if meta.get("profile") == profile:
-                done.append((meta["created"], folder))
+    skipped = 0
+    for reel in video_root.glob("*/out/reel.mp4"):
+        folder = reel.parents[1]
+        path = folder / "opuscar.json"
+        if reel.resolve() != reel or not reel.is_file() or path.resolve() != path or not path.is_file():
+            skipped += 1
+            continue
+        meta = json.loads(path.read_text())
+        if meta.get("profile") != profile:
+            continue
+        if folder.name not in records:
+            skipped += 1
+            continue
+        at, slot, digest, confirmed, action = records[folder.name]
+        if (any(p.stat().st_mtime > confirmed for p in intermediates(folder) if p.is_file() and not p.is_symlink())
+                or action != meta.get("action") or action.get("format") != "voiced_reel"
+                or action.get("motion") not in FAMILY or reel.stat().st_mtime > confirmed
+                or path.stat().st_mtime > confirmed or reel_digest(reel) != digest):
+            skipped += 1
+            continue
+        done.append((at, slot, folder, confirmed))
     done.sort(reverse=True)
     pruned, removed, freed = [], 0, 0
-    for idx, (_, folder) in enumerate(done):
-        base = folder.resolve()
-        targets = [folder / p for p in ("out/video.mp4", "out/mix.wav", "out/render-timing.json",
-                                        "out/bundle", "voice", "audio")]
-        targets += [p for p in folder.iterdir() if p.is_dir() and not p.is_symlink() and p.name.startswith("stills")]
+    for idx, (_, _, folder, confirmed) in enumerate(done):
+        targets = list(intermediates(folder))
         if idx >= keep:
-            targets += [folder / p for p in ("out/reel.mp4", "out/frame0.png", "out/seg0.png")]
+            targets += [p for p in (folder / "out/frame0.png", folder / "out/seg0.png", folder / "out/reel.mp4")
+                        if p.is_file()]
         hit = 0
         for target in targets:
-            count, size = _remove_path(target, base)
+            count, size = remove_generated(target, confirmed)
             hit += count
             removed += count
             freed += size
-        out_dir = folder / "out"
-        if out_dir.is_dir() and not out_dir.is_symlink() and not any(out_dir.iterdir()):
-            out_dir.rmdir()
         if hit:
             pruned.append(folder.name)
-    return dict(profile=profile, keep=keep, keptReels=[f.name for _, f in done[:keep]],
-                prunedProjects=pruned, removedEntries=removed, freedBytes=freed)
+    return dict(profile=profile, keep=keep, keptReels=[item[2].name for item in done[:keep]],
+                prunedProjects=pruned, removedEntries=removed, freedBytes=freed, protected=skipped)
 
 
 def project(root, name):
@@ -345,5 +433,5 @@ def main():
 if __name__ == "__main__":
     try:
         print(json.dumps(main(), indent=2, ensure_ascii=False))
-    except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+    except (KeyError, TypeError, ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
         sys.exit(str(exc) if isinstance(exc, (MotionError, audio_timing.TimingError)) else "Check local policy, project inputs and Opuscar installation")

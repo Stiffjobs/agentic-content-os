@@ -24,6 +24,8 @@ If absent, locate the current directives before proceeding. Load only the sectio
 | [05 Review](workflows/05-cycle-review-and-calibrate.md) | METRICS, HYPOTHESES, due specs, current comparisons, attribution and calibration. |
 | [06 Radar](workflows/06-overnight-breaking-radar.md) | Sources, buyer criteria, intel/HISTORY and queue. Load 02 for a qualifying signal. |
 
+At the start of every scheduled brand run, check daily maintenance with `python3 tools/maintenance.py KEY` for each authorized Instagram profile. Omit KEY for Markdown-only runs. A new local day, 24h gap or failed check triggers catch-up. Report failures and warnings. Never delete unverified projects by hand.
+
 For each authorized profile run `python3 tools/feedback.py plan KEY` separately and check `python3 tools/policy_engine.py breaker`. Resolve due observations before decisions. Recompute after updates. Use [recording](workflows/feedback.md#record-actual-work) when logging and [evidence](workflows/feedback.md#read-the-evidence) when grading. Keep brand data local. Use [animation](workflows/animation.md) for Reel production and [audio timing](workflows/audio.md) for every video.
 
 For any new or replacement post, compare matched choices with `python3 tools/feedback.py plan KEY --rank`. Save the control, single change, evidence and rollback condition. Use [creative tests](workflows/creative-tests.md) for formula selection, independent Reel elements, reference comparisons, discovery and score calibration. Run the tournament, feedback.py pick and final profile check in workflow 02. A tripped breaker permits only a short plain-text probe in the authorized scope. Maintain the full pause and require verified recovery before reset.

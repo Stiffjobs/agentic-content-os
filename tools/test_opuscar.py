@@ -128,13 +128,14 @@ class MotionReplay(unittest.TestCase):
 
     def test_prune_clears_intermediates_keeps_latest_four_reels_and_skips_drafts(self):
         video_root = fb.ROOT / "video"
+        action = dict(self.choice, motion="microgame")
         for i in range(5):
             folder = video_root / f"done-{i}"
             (folder / "out").mkdir(parents=True)
             (folder / "voice").mkdir()
             (folder / "stills2").mkdir()
             (folder / "opuscar.json").write_text(json.dumps(dict(
-                profile="ig_main", created=f"2026-12-1{i}T00:00:00+00:00", revision=op.REV, action={})))
+                profile="ig_main", created=f"2020-01-0{5-i}T00:00:00+00:00", revision=op.REV, action=action)))
             (folder / "index.html").write_text("<html/>")
             (folder / "out/reel.mp4").write_bytes(b"r" * 100)
             (folder / "out/video.mp4").write_bytes(b"v" * 200)
@@ -142,11 +143,17 @@ class MotionReplay(unittest.TestCase):
             (folder / "out/frame0.png").write_bytes(b"f" * 50)
             (folder / "voice/seg.wav").write_bytes(b"s" * 80)
             (folder / "stills2/s0.png").write_bytes(b"p" * 40)
+            row = self.sample(10-i, choice=action)[0]
+            fb.write_batch("ig_main", [row], project=folder.name)
         draft = video_root / "in-progress"
         (draft / "out").mkdir(parents=True)
         (draft / "opuscar.json").write_text(json.dumps(dict(
             profile="ig_main", created="2026-12-19T00:00:00+00:00", revision=op.REV, action={})))
         (draft / "out/video.mp4").write_bytes(b"keep-draft")
+        (draft / "out/reel.mp4").write_bytes(b"unpublished")
+        legacy = video_root / "legacy/out"
+        legacy.mkdir(parents=True)
+        (legacy / "reel.mp4").write_bytes(b"legacy")
         other = video_root / "other-profile"
         (other / "out").mkdir(parents=True)
         (other / "opuscar.json").write_text(json.dumps(dict(
@@ -158,6 +165,10 @@ class MotionReplay(unittest.TestCase):
         report = op.prune(fb.ROOT, "ig_main", keep=4)
         self.assertEqual(report["keptReels"], ["done-4", "done-3", "done-2", "done-1"])
         self.assertGreater(report["freedBytes"], 0)
+        self.assertEqual(report["protected"], 2)
+        self.assertEqual(op.prune(fb.ROOT, "ig_main")["removedEntries"], 0)
+        self.assertEqual((legacy / "reel.mp4").read_bytes(), b"legacy")
+        self.assertTrue((draft / "out/reel.mp4").exists())
         for i in range(1, 5):
             self.assertTrue((video_root / f"done-{i}/out/reel.mp4").is_file())
             self.assertFalse((video_root / f"done-{i}/out/video.mp4").exists())
@@ -168,3 +179,57 @@ class MotionReplay(unittest.TestCase):
         self.assertTrue((video_root / "done-0/index.html").is_file())
         self.assertTrue((draft / "out/video.mp4").is_file())
         self.assertTrue((other / "out/video.mp4").is_file())
+
+    def test_binding_requires_exact_delivery_and_rejects_remade_output(self):
+        action = dict(self.choice, motion="microgame")
+        row = self.sample(5, choice=action)[0]
+        row["slot"] = 2
+        for project in ("original", "copy"):
+            folder = fb.ROOT / "video" / project
+            (folder / "out").mkdir(parents=True)
+            (folder / "opuscar.json").write_text(json.dumps(dict(
+                profile="ig_main", created="2020-01-01T00:00:00+00:00", action=action)))
+            (folder / "out/reel.mp4").write_bytes(b"checked")
+            (folder / "out/mix.wav").write_bytes(b"original")
+        with self.assertRaises(op.MotionError):
+            fb.write_batch("ig_main", [dict(row, motion="paper-popup")], project="original")
+        self.assertEqual(self.plan()["counts"]["post"], 0)
+        fb.write_batch("ig_main", [row])
+        self.assertEqual(op.prune(fb.ROOT, "ig_main")["protected"], 2)
+        self.assertEqual(fb.write_batch("ig_main", [row], project="original")["changed"], 0)
+        fb.write_batch("ig_main", [row], project="original")
+        with self.assertRaises(op.MotionError):
+            fb.write_batch("ig_main", [row], project="copy")
+        with self.assertRaises(op.MotionError):
+            fb.write_batch("ig_main", [dict(row, slot=3)], project="original")
+        _, path = fb.profile_store(self.cfg, "ig_main")
+        _, totals = fb.load_events(path, fb.timestamp(row["at"]), fb.timestamp(row["at"]))
+        self.assertEqual(totals["post"], 1)
+        movie = fb.ROOT / "video/original/out/reel.mp4"
+        movie.write_bytes(b"updated")
+        self.assertEqual(op.prune(fb.ROOT, "ig_main")["removedEntries"], 0)
+        self.assertTrue(movie.with_name("mix.wav").exists())
+
+    def test_confirmed_cleanup_preserves_scripts_shared_media_and_latest_edits(self):
+        action = dict(self.choice, motion="microgame")
+        row = self.sample(6, choice=action)[0]
+        folder = fb.ROOT / "video" / "verified"
+        (folder / "out").mkdir(parents=True)
+        (folder / "voice").mkdir()
+        (folder / "opuscar.json").write_text(json.dumps(dict(
+            profile="ig_main", created="2020-01-01T00:00:00+00:00", action=action)))
+        (folder / "out/reel.mp4").write_bytes(b"checked")
+        (folder / "voice/script.py").touch()
+        (folder / "voice/gen.wav").write_bytes(b"generated")
+        shared = fb.ROOT / "shared"
+        shared.mkdir()
+        (shared / "keep.wav").touch()
+        (folder / "voice/shared").symlink_to(shared)
+        (folder / "out/mix.wav").symlink_to(shared / "keep.wav")
+        fb.write_batch("ig_main", [row], project="verified")
+        fb.write_batch("ig_main", [dict(kind="post", at=row["at"], moveTo=self.sample(5)[0]["at"])], True)
+        self.assertEqual(op.prune(fb.ROOT, "ig_main")["freedBytes"], 9)
+        self.assertTrue((folder / "voice/script.py").exists())
+        self.assertTrue((shared / "keep.wav").exists())
+        self.assertTrue((folder / "out/mix.wav").is_symlink())
+        self.assertEqual(op.prune(fb.ROOT, "ig_main")["keptReels"], ["verified"])

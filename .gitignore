@@ -17,3 +17,4 @@ drafts/cycle-*/
 !drafts/examples/
 state/feedback-*.sqlite3*
 .audit/
+state/maintenance.json
