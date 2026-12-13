@@ -75,7 +75,7 @@ class CreativeReplay(unittest.TestCase):
 
     def test_rank_each_layer_separately_and_prevent_cross_treatment_pooling(self):
         for key, alt in (("formula", "time_delta"), ("visual", "split"), ("spoken", "question"),
-                         ("overlay", "label"), ("payoff", "steps")):
+                         ("overlay", "label"), ("payoff", "steps"), ("payoff", "live_edit")):
             variants = [self.choice, dict(self.choice, **{key: alt})]
             self.assertEqual(self.plan(variants)["test"]["vary"], key)
         with self.assertRaises(ValueError):

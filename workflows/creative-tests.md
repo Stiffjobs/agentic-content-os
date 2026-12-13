@@ -19,7 +19,9 @@
 | visual | result, screen, split, motion, scene, diagram | 先看成果、操作、對照、動態、情境或圖解 |
 | spoken | question, claim, story, warning, instruction | 問題、主張、故事、警示或指令 |
 | overlay | number, contrast, label, question, outcome | 數字、對比、標籤、提問或結果 |
-| payoff | early_demo, late_demo, early_receipt, late_receipt, steps | 前半或後半展示操作或證據，或逐步交付 |
+| payoff | early_demo, late_demo, early_receipt, late_receipt, steps, live_edit | 前半或後半展示操作或證據、逐步交付，或在單一活體卡片上原地改寫演進 |
+
+`live_edit` 僅用於題材本身有明確可改造的單一對象（如文案、Prompt、帳單、表單或流程）時，作為 `payoff` 的可測選項與既有對照組比較，不強套所有題材。
 
 例子只用於理解標籤。若測試首幀，把第一個 visual 從 screen 換成 split，口播、畫面字、交付時間和其餘條件保持一致。新題材、不同客群或不同版型同時變動時，記為觀察，不能宣稱某一因素有效。
 

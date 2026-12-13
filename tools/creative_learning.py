@@ -48,7 +48,7 @@ REEL = {
     "visual": ("result", "screen", "split", "motion", "scene", "diagram"),
     "spoken": ("question", "claim", "story", "warning", "instruction"),
     "overlay": ("number", "contrast", "label", "question", "outcome"),
-    "payoff": ("early_demo", "late_demo", "early_receipt", "late_receipt", "steps"),
+    "payoff": ("early_demo", "late_demo", "early_receipt", "late_receipt", "steps", "live_edit"),
 }
 # Productive combinations name previously unseen structures without retaining captions or handles.
 SHAPE = (("scene", "object", "number", "dialogue", "result"),
