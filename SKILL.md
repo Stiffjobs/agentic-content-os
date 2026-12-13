@@ -1,6 +1,6 @@
 ---
 name: agentic-content-os
-description: Plan social listening, community replies, and organic posts for an allowlisted brand. Use for 海巡、留言、發文、Reels、Hook 測試、成效回收 and adapting the next test from observed outcomes. Follow the local approval tier for each account.
+description: Plan social listening, community replies, and organic posts for an allowlisted brand. Use for 海巡、留言、發文、Reels、動畫風格、Lemo-Opuscar、Hook 測試、成效回收 and adapting the next test from observed outcomes. Follow the local approval tier for each account.
 ---
 
 # Agentic Content OS
@@ -14,7 +14,7 @@ For each authorized profile run `python3 tools/feedback.py plan KEY` separately 
 Select one authorized workflow below. Local schedules control cadence, channels and production limits. Use the local feedback protocol, brand-specific metric, creative notes and live directives. Where PATROL_LAB exists, follow it for reply delivery, cadence and outcome logging. Review recent and scheduled openings before new work. Use the brand's copy checker and platform flags, and the brand's existing policy CLI for grading.
 
 - [Patrol and replies](workflows/01-daily-signal-patrol.md) selects sources, target conversations, responses and the cold reply limit.
-- [Intel and production](workflows/02-daily-intel-and-produce.md) selects the topic, scenario, format, presentation and opening. [Overnight radar](workflows/06-overnight-breaking-radar.md) uses the same selection for urgent signals.
+- [Intel and production](workflows/02-daily-intel-and-produce.md) selects the topic, scenario, format, presentation and opening. Use [animation production](workflows/animation.md) for Reel direction, style rotation and rendering. [Overnight radar](workflows/06-overnight-breaking-radar.md) uses the same selection for urgent signals.
 - [Nightly coach](workflows/04-nightly-analytics-coach.md) checks published actions, reconciles missing outcomes and updates tomorrow's test.
 - [Cycle review](workflows/05-cycle-review-and-calibrate.md) checks attribution, reversals and experiment grades. Use [reference research](workflows/03-weekly-browser-creative-sweep.md) for new hypotheses.
 

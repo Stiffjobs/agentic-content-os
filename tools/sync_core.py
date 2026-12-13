@@ -22,6 +22,7 @@ JOURNAL = PRIVATE / "pending.json"
 SHARED = (
     "tools/content_core.py", "tools/creative_learning.py", "tools/feedback.py", "SKILL.md",
     "tools/test_creative_learning.py", "workflows/creative-tests.md",
+    "tools/opuscar.py", "tools/test_opuscar.py", "workflows/animation.md",
     "workflows/01-daily-signal-patrol.md", "workflows/02-daily-intel-and-produce.md",
     "workflows/03-weekly-browser-creative-sweep.md", "workflows/04-nightly-analytics-coach.md",
     "workflows/05-cycle-review-and-calibrate.md", "workflows/06-overnight-breaking-radar.md",

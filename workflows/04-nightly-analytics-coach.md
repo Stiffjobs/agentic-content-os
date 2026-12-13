@@ -11,7 +11,7 @@ Run at L0. Read `HOOK_LAB.md` active directives, `AGENTS.md`, `GRAVEYARD.md` and
 
 ## 2. Diagnose the failure before changing the test
 
-Review reelDiagnostics, discoveries and calibration per profile. Compare a weak opening against the later payoff, sharing and attributed outcomes. Treat the suggested next test as a hypothesis. Hold everything but the chosen variable fixed.
+For animated Reels match action.motion to the actual delivered project. Keep unconfirmed reservations out of training. Compare only matched styles or a controlled change of motion per [animation production](animation.md). Review reelDiagnostics, discoveries and calibration per profile. Compare a weak opening against the later payoff, sharing and attributed outcomes. Treat the suggested next test as a hypothesis. Hold everything but the chosen variable fixed.
 
 Apply the early warnings and breaker in AGENTS.md immediately, including the 12-hour reach check. Count the actual consecutive flagship and zero-growth streaks. Run `python3 tools/policy_engine.py breaker --zero-engagement-streak N --zero-growth-days M`. Wait for the full pause and require verified probe recovery before a reset.
 
