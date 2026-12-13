@@ -20,7 +20,7 @@
 
 共用預設的語音合成是 [ElevenLabs](https://elevenlabs.io)，用 `npx -y @elevenlabs/cli@latest` 呼叫，模型 `eleven_v4`。聲音代號、語言代碼和語速記在各品牌的 PLAYBOOK，不跨品牌共用。品牌另有核准的合成來源時依本地規定。
 
-- 金鑰由維護者在工作區執行 `npx -y @elevenlabs/cli@latest onboard init` 寫入 `.env` 的 `ELEVENLABS_API_KEY`。`.env` 必須列在 `.gitignore`。不要開啟、列印或貼出金鑰，用 `onboard check --env-path .env` 驗證。排程不執行登入，缺金鑰就停在待審。
+- 金鑰每台機器只存一份，放在 macOS 鑰匙圈的 `service=elevenlabs`、`account=api-key`，所有工作區共用，不必各自設定 `.env`。腳本用 `export ELEVENLABS_API_KEY="$(security find-generic-password -a api-key -s elevenlabs -w)"` 取用，已有同名環境變數時以環境變數為準。新機由維護者執行 `npx -y @elevenlabs/cli@latest onboard init` 取得金鑰後存入鑰匙圈。不要列印、貼出或寫進任何檔案。排程不執行登入，缺金鑰就停在待審。
 - 整段口播一次合成，用 `text-to-speech convert_with_timestamps --voice-id ID --model-id eleven_v4 --language-code LANG --text SCRIPT`。不要逐句合成再拼接。輸出轉成 `out/voice.wav`，檔頭靜音保留原樣。
 - 合成後執行 `forced-alignment create --file VOICE.mp3 --text SCRIPT`，取每句第一個字的開始時間作為 phrase 剪點。合成引擎回傳的時間戳以 0.04 秒為一格，單句可能偏 0.2 秒，只當第二讀數。兩者相差超過 3 幀的句子列入聽檢。
 - 換聲音或重新合成後每句長度都會變。用新的對齊結果重排畫面、音效和配樂段落並重新渲染，不沿用舊時間軸，也不靠拉伸音檔去湊。
