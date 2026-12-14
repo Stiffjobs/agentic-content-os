@@ -240,3 +240,32 @@ class BlogTests(unittest.TestCase):
             runner.return_value.returncode = 1
             runner.return_value.stderr = "private detail. Run blog.py search --login"
             self.assertEqual(maintenance.refresh_search(), {"status": "retry", "error": "consent"})
+
+    def test_search_distinguishes_api_disabled_from_missing_property(self):
+        import blog_search as search
+        from unittest.mock import Mock
+        response = Mock(status_code=403)
+        response.json.return_value = {"error": {
+            "message": "private detail", "errors": [{"reason": "forbidden"}],
+            "details": [{"reason": "SERVICE_DISABLED"}]}}
+        with self.assertRaisesRegex(search.SearchError, "API disabled") as exc:
+            search.check_denial(response)
+        self.assertNotIn("private detail", str(exc.exception))
+        response.json.return_value = {"error": {"errors": [{"reason": "forbidden"}]}}
+        self.assertIsNone(search.check_denial(response))
+        for reason, expected in (("ACCESS_TOKEN_SCOPE_INSUFFICIENT", "scope missing"),
+                                 ("quotaExceeded", "quota exhausted"), ("other", "HTTP 403")):
+            response.json.return_value = {"error": {"details": [{"reason": reason}]}}
+            with self.assertRaisesRegex(search.SearchError, expected):
+                search.check_denial(response)
+
+    def test_missing_properties_are_reported_without_overwriting_a_grant(self):
+        import blog_search as search
+        from unittest.mock import Mock
+        store = Mock()
+        with patch.object(search, "connect", return_value=(Mock(), store)), patch.object(
+                search.SearchConsole, "request", return_value=None) as lookup:
+            with self.assertRaisesRegex(search.SearchError, "sc-domain:example.test or https://example.test/"):
+                search.SearchConsole("https://example.test", login=True)
+        self.assertEqual(lookup.call_count, 2)
+        store.set_password.assert_not_called()

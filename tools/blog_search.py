@@ -59,11 +59,28 @@ def connect(origin, login=False):
     return creds, store
 
 
+def check_denial(response):
+    # Only report known reasons. Google's raw messages can contain account details.
+    if response.status_code != 403:
+        return
+    error = response.json().get("error", {})
+    causes = {item.get("reason") for key in ("errors", "details") for item in error.get(key, [])}
+    if causes & {"accessNotConfigured", "SERVICE_DISABLED"}:
+        raise SearchError("Search Console API disabled in the OAuth project")
+    if causes & {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}:
+        raise SearchError("Search Console scope missing. Run blog.py search --login")
+    if causes & {"rateLimitExceeded", "quotaExceeded", "userRateLimitExceeded", "dailyLimitExceeded"}:
+        raise SearchError("Search Console quota exhausted. Retry later.")
+    if not causes & {"forbidden", "insufficientSitePermission", "insufficientSitePermissions"}:
+        raise SearchError("Google denied this request (HTTP 403). Check API access policies.")
+
+
 class SearchConsole:
     def __init__(self, origin, login=False):
         creds, store = connect(origin, login)
         self.token = creds.token
-        for site in ("sc-domain:" + origin.removeprefix("https://"), origin + "/"):
+        sites = ("sc-domain:" + origin.removeprefix("https://"), origin + "/")
+        for site in sites:
             self.endpoint = API + quote(site, safe="")
             result = self.request()
             if result and result.get("permissionLevel") in ("siteOwner", "siteFullUser", "siteRestrictedUser"):
@@ -71,13 +88,15 @@ class SearchConsole:
                     store.set_password(SERVICE, origin, creds.refresh_token)
                 self.property = site
                 return
-        raise SearchError("No readable domain or URL-prefix property. Check access and API enablement.")
+        raise SearchError(f"No readable Search Console property for {sites[0]} or {sites[1]}. "
+                          "Check the signed-in account in Search Console > Settings > Users and permissions.")
 
     def request(self, body=None):
         import requests
         url = self.endpoint + ("/searchAnalytics/query" if body else "")
         response = requests.request("POST" if body else "GET", url, json=body, timeout=25,
                                     headers={"Authorization": "Bearer " + self.token}, allow_redirects=False)
+        check_denial(response)
         if not body and response.status_code in (403, 404):
             return None
         if response.status_code != 200:
