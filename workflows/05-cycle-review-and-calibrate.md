@@ -10,6 +10,8 @@
 ```text
 Run Workflow 05 (Cycle Review, Bandit Update & Real-to-Sim Calibration) using [05 context](../SKILL.md).
 
+Check [the production pause](04-nightly-analytics-coach.md#breaker) before queue decisions. Reconcile and review any expired pause within the authorized brand scope.
+
 Step 1 — Funnel & Attribution Snapshot (Zero PII):
 - Snapshot 7d/30d North-Star metrics, funnel cohort conversion rates, and per-campaign UTM attribution into `snapshots/YYYY-MM-DD.json` (zero emails/IDs).
 - Update `METRICS.md` and `state/arms.json` (`northStar.baseline`, `goal.currentNewConversions`, `funnelBottlenecks`).

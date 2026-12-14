@@ -4,7 +4,7 @@
 Commands:
     python3 tools/policy_engine.py validate
     python3 tools/policy_engine.py status
-    python3 tools/policy_engine.py breaker --zero-engagement-streak N --zero-growth-days M [--reason "..."]
+    python3 tools/feedback.py breaker threads_main ig_main --zero-growth-days M --apply
     python3 tools/policy_engine.py breaker --reset [--reason "..."]
     python3 tools/policy_engine.py grade <exp_id> --verdict <WON|ITERATE|KILLED|INCONCLUSIVE> \\
         --learning "<concise takeaway>" [--impressions N] [--clicks N] [--activations N] \\
@@ -355,7 +355,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="Show Exploit/Explore rankings and experiment status")
 
     p_breaker = sub.add_parser("breaker", help="Check, trip, or reset the heavy-production circuit breaker")
-    p_breaker.add_argument("--zero-engagement-streak", type=int, default=None)
+    p_breaker.add_argument("--zero-engagement-streak", type=int, default=None, help="Legacy zero only. Use feedback.py breaker for observed streaks")
     p_breaker.add_argument("--zero-growth-days", type=int, default=None)
     p_breaker.add_argument("--reset", action="store_true")
     p_breaker.add_argument("--reason", default=None)

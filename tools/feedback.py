@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 import datetime as dt
 import json
 from pathlib import Path
@@ -535,6 +535,83 @@ def profile_store(cfg, profile):
     return platform, path
 
 
+def breaker_evidence(posts, state, now):
+    """One observation per published post, in publication order across profiles."""
+    policy = get_breaker_config(state)
+    cb = state.get("circuitBreaker", {})
+    start = timestamp(cb["trippedAt"]) if cb.get("trippedAt") else None
+    reset = timestamp(cb["lastResetAt"]) if cb.get("lastResetAt") else None
+    streak, recovery, decisions = 0, None, []
+    for key, platform, row in sorted(posts, key=lambda p: (timestamp(p[2]["at"]), p[0], p[2]["slot"])):
+        at = timestamp(row["at"])
+        if reset and at <= reset:
+            continue
+        hours = next((h for h in (48, 24) if h in row and at + dt.timedelta(hours=h) <= now), None)
+        m = row.get(hours, {})
+        if platform == "threads" and row["format"] == "plain_text":
+            if (start and at >= start and hours and not m.get("negative")
+                    and any(m.get(k) for k in ("responses", "saves", "dms"))):
+                recovery = row["at"]
+            continue
+        if platform != "instagram" and not (platform == "threads" and row["format"] == "carousel"):
+            continue
+        # Never treat an unavailable field as zero or include our own follow-ups.
+        required = {"views", "responses", "likes", "shares"}
+        if platform == "instagram":
+            required |= {"saves", "dms"}
+        if at + dt.timedelta(hours=24) > now:
+            outcome = "not_due"
+        elif not hours or type(m.get("views")) is not int:
+            outcome = "pending"
+        elif m["views"] < policy["earlyWarnMinViews"]:
+            outcome = "check_distribution"
+        elif any(m.get(k) for k in MEASURES | OPTIONAL):
+            outcome = "engagement"
+        elif any(type(m.get(k)) is not int or m[k] < 0 for k in required):
+            outcome = "pending"
+        else:
+            outcome = "zero"
+        if outcome != "not_due":
+            streak = streak + 1 if outcome == "zero" else 0
+        decisions.append(dict(profile=key, at=row["at"], slot=row["slot"], hours=hours,
+                              views=m.get("views"), outcome=outcome))
+    return dict(consecutiveZeroEngagement=streak, minViews=policy["earlyWarnMinViews"],
+                recoveryProbeAt=recovery, recent=decisions[-max(6, policy["consecutiveZeroEngagementPosts"]):])
+
+
+def review_breaker(keys, days=None, apply=False):
+    import policy_engine as storage
+    from content_core import run_breaker
+    cfg, state = config(), load_state()
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    cutoff = now - dt.timedelta(days=cfg["feedback"]["postWindowDays"])
+    require(len(set(keys)) == len(keys), "Duplicate profile")
+    require(days is None or days >= 0, "Negative growth streak")
+    active = {p["key"] for p in cfg["allowlistedProfiles"] if not p.get("paused")
+              and p.get("autonomy") in ("L1", "L2") and p.get("id") and brand.matches_profile(cfg, p)}
+    require(set(keys) == active, "Brand-wide review requires all active authorized profiles")
+    posts = []
+    for key in keys:
+        platform, path = profile_store(cfg, key)
+        events, _ = load_events(path, now, cutoff)
+        posts.extend((key, platform, row) for row in events if row["kind"] == "post")
+    review = breaker_evidence(posts, state, now)
+    cb = state.get("circuitBreaker", {})
+    policy = get_breaker_config(state)
+    due = is_breaker_active(state) and now >= timestamp(cb["resumeHeavyAfter"])
+    recover = bool(due and review["recoveryProbeAt"] and days is not None and days < policy["zeroGrowthDays"])
+    review.update(status=cb.get("status", "ARMED"), reviewDue=due, growthDays=days, canReset=recover)
+    if apply:
+        require(days is not None or not is_breaker_active(state), "Verify growth before reviewing an active pause")
+        reason = "Verified plain-text recovery at " + review["recoveryProbeAt"] if recover else None
+        with redirect_stdout(sys.stderr):
+            rc = run_breaker(storage, review["consecutiveZeroEngagement"], days, recover, reason,
+                             storage.DEFAULT_STATE_PATH, storage.DEFAULT_HISTORY_PATH, now, evidence=review)
+        require(rc == 0, "Breaker update refused")
+        review["status"] = load_state()["circuitBreaker"]["status"]
+    return review
+
+
 def read_plan(cfg, state, profile, options=None):
     platform, path = profile_store(cfg, profile)
     now = dt.datetime.now(dt.timezone.utc)
@@ -695,6 +772,10 @@ def main():
     record_cmd = sub.add_parser("record", help="Read actions or snapshots as a JSON array on stdin")
     record_cmd.add_argument("--project", help="Bind one confirmed Reel to its verified Opuscar project")
     record_cmd.add_argument("--correct", action="store_true", help="Replace a verified erroneous row")
+    breaker = sub.add_parser("breaker", help="Review verified post evidence across the active brand")
+    breaker.add_argument("profiles", nargs="+")
+    breaker.add_argument("--zero-growth-days", type=int, help="Verified consecutive complete days only")
+    breaker.add_argument("--apply", action="store_true", help="Update state after reconciling all sources")
     plan_cmd = sub.add_parser("plan", help="Report pending actions, cold budget and topic signals")
     plan_cmd.add_argument("--rank", action="store_true", help="Compare alternatives from a JSON array on stdin")
     catalog = sub.add_parser("formulas", help="Show applicable Traditional Chinese writing patterns")
@@ -713,7 +794,9 @@ def main():
     for command in (record_cmd, plan_cmd, catalog, audit, selection):
         command.add_argument("profile", help="Non-personal key in allowlistedProfiles")
     args = parser.parse_args()
-    if args.command == "formulas":
+    if args.command == "breaker":
+        result = review_breaker(args.profiles, args.zero_growth_days, args.apply)
+    elif args.command == "formulas":
         cfg = config()
         profile_store(cfg, args.profile)
         families = cfg["scoring"]["scenarioHookFamilies"][args.scenario]

@@ -300,24 +300,24 @@ class TestAgenticContentOS(unittest.TestCase):
             history_path = tmp_dir / "policy_history.jsonl"
             shutil.copy(KIT_ROOT / "state" / "arms.json", state_path)
 
-            # 2 zero-engagement posts should stay ARMED (limit=3)
+            # A raw count without snapshots may not stop production.
             rc = policy_engine.cmd_breaker(
-                zero_engagement_streak=2,
+                zero_engagement_streak=3,
                 zero_growth_days=2,
                 reset=False,
                 reason=None,
                 state_path=state_path,
                 history_path=history_path,
             )
-            self.assertEqual(rc, 0)
+            self.assertNotEqual(rc, 0)
             st = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(st["circuitBreaker"]["status"], "ARMED")
             self.assertFalse(policy_engine.is_breaker_active(st))
 
-            # 3 consecutive zero-engagement posts MUST TRIP the breaker
+            # The independent growth guard still trips.
             rc2 = policy_engine.cmd_breaker(
-                zero_engagement_streak=3,
-                zero_growth_days=2,
+                zero_engagement_streak=None,
+                zero_growth_days=5,
                 reset=False,
                 reason=None,
                 state_path=state_path,

@@ -138,6 +138,7 @@ def run_breaker(
     state_path: Path,
     history_path: Path,
     now: dt.datetime | None = None,
+    *, evidence: dict | None = None,
 ) -> int:
     ref = now or dt.datetime.now(dt.timezone.utc)
     if ref.tzinfo is None:
@@ -163,6 +164,10 @@ def run_breaker(
         print(f"CIRCUIT BREAKER {cb['status']} (resumeHeavyAfter={cb.get('resumeHeavyAfter')})")
         return 0
 
+    if evidence is None and zero_engagement_streak is not None and zero_engagement_streak > 0:
+        print("Use feedback.py breaker with verified post snapshots instead of a raw streak.", file=sys.stderr)
+        return 1
+
     if reset:
         if not is_breaker_active(state):
             return 0
@@ -170,11 +175,13 @@ def run_breaker(
             print("Wait for the full pause and supply --reason with confirmed probe recovery.", file=sys.stderr)
             return 1
         cb["status"] = "ARMED"
+        cb["lastResetAt"] = ref.isoformat(timespec="seconds")
         cb["trippedAt"] = None
         cb["resumeHeavyAfter"] = None
         cb["reason"] = reason or "Reset after lightweight probe earned real engagement"
         cb["consecutiveZeroEngagement"] = 0
-        cb["consecutiveZeroGrowthDays"] = 0
+        cb["consecutiveZeroGrowthDays"] = (zero_growth_days if zero_growth_days is not None
+                                           else cb.get("consecutiveZeroGrowthDays", 0))
         state["updatedAt"] = storage.today_iso(ref.date())
         storage.save_state(state, state_path)
         storage.append_history(
@@ -194,9 +201,9 @@ def run_breaker(
     cb["consecutiveZeroGrowthDays"] = max(0, zg)
 
     triggers: list[str] = []
-    if ze >= cfg["consecutiveZeroEngagementPosts"]:
+    if evidence is not None and ze >= cfg["consecutiveZeroEngagementPosts"]:
         triggers.append(f"{ze} consecutive zero-engagement posts (limit={cfg['consecutiveZeroEngagementPosts']})")
-    if zg >= cfg["zeroGrowthDays"]:
+    if zero_growth_days is not None and zg >= cfg["zeroGrowthDays"]:
         triggers.append(f"{zg} consecutive zero-growth days (limit={cfg['zeroGrowthDays']})")
 
     if triggers and not is_breaker_active(state):
@@ -213,6 +220,7 @@ def run_breaker(
             {
                 "timestamp": ref.isoformat(),
                 "action": "circuit_breaker_tripped",
+                "observations": evidence["recent"] if evidence else [],
                 "consecutiveZeroEngagement": ze,
                 "consecutiveZeroGrowthDays": zg,
                 "resumeHeavyAfter": resume_after,

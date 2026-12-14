@@ -4,7 +4,7 @@ Run in the morning. Use [01 context](../SKILL.md) and read the strategy block fi
 
 ## 1. Reconcile before choosing
 
-For each active profile run `python3 tools/policy_engine.py status` and `python3 tools/feedback.py plan KEY`. Resolve due items using workflow 04. Rerun the plan after updates. Upsert today’s scorecard row with the 24-hour aggregate change in the primary metric, activation, attributed visits and funnel errors in `METRICS.md` using only the header and today’s row. Flag broken links, missing follow-ups or failed DM delivery.
+For each active profile run `python3 tools/policy_engine.py status` and `python3 tools/feedback.py plan KEY`. Resolve due items using workflow 04. If the production pause is due and this job covers every active profile, follow [the recovery check](04-nightly-analytics-coach.md#breaker). Rerun the plan after updates. Upsert today’s scorecard row with the 24-hour aggregate change in the primary metric, activation, attributed visits and funnel errors in `METRICS.md` using only the header and today’s row. Flag broken links, missing follow-ups or failed DM delivery.
 
 ## 2. Answer existing conversations
 

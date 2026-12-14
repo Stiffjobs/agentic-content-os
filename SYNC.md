@@ -23,6 +23,10 @@ python3 tools/sync_core.py installed
 
 這台機器的母版使用本地 `post-commit` 和 `post-merge` Git hooks，在 `main` 提交或合併後執行 `sync`。既有社群任務開始前也會補查。無變更時僅核對版本和雜湊。更新被拒絕時，先用 `installed` 確認上一版完整。拒絕原因未排除前不可覆寫本地修改。寫入途中出錯會復原，若程序中斷，下次啟動時會先復原。需退回已發布版本時，在母版用 `git revert` 建立修正提交並重新驗證。
 
+## 斷路器複查
+
+[夜間流程](workflows/04-nightly-analytics-coach.md#breaker)直接讀取各品牌的發文觀測。舊版手填連續失敗篇數無法觸發暫停。每輪先核實觀測，只有具完整品牌權限的任務能更新狀態。排程引用共用流程，不另存份數與時間門檻。
+
 ## 本地講者資產
 
 共用 `tools/presenter.py` 提供選角、套用與檢核。每個品牌另在自己的 `assets/ig-host/` 建立 STYLE.md、style.json、identity.json、brand.js 與對應版本的 host.js。只有共用程式與測試跟著 release 分發。空白範本不預載任何品牌講者。格式可參考 `tools/test_opuscar.py` 的 presenter_fixture。先核准本地造型、圖示、配音和版本，依 [動畫流程](workflows/animation.md#品牌講者) 使用。每次更動造型要保留舊版並更新本地雜湊。
