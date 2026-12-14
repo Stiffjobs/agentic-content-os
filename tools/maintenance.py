@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Daily local maintenance. No network calls, publishing, or synthetic feedback."""
+"""Daily local maintenance. The CLI also refreshes explicitly enabled blog search reports."""
 import argparse
 import datetime as dt
 import fcntl
 import json
 import sqlite3
+import subprocess
 import sys
 
 import feedback as fb
@@ -62,6 +63,18 @@ def daily(profile=None, now=None, *, after_review=False, after_post=False):
         return result
 
 
+def refresh_search():
+    from blog import search_command
+    try:
+        run = subprocess.run(search_command(), capture_output=True, text=True, timeout=180)
+        if not run.returncode:
+            return json.loads(run.stdout)
+        error = "consent" if "search --login" in run.stderr else "fetch"
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        error = "runtime"
+    return dict(status="retry", error=error)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", nargs="?", help="Authorized Instagram key. Omit for Markdown only.")
@@ -73,5 +86,7 @@ if __name__ == "__main__":
         result = daily(args.profile, after_review=args.after_review, after_post=args.after_post)
     except (ValueError, OSError, KeyError, TypeError):
         sys.exit("Check local allowlist, maintenance state and filesystem access")
+    if not (args.after_review or args.after_post) and fb.config().get("blog", {}).get("searchConsole") is True:
+        result["blogSearch"] = refresh_search()
     print(json.dumps(result, indent=2))
-    sys.exit(int(any(item["status"] == "retry" for item in result.values())))
+    sys.exit(int(any(item["status"] == "retry" for key, item in result.items() if key != "blogSearch")))

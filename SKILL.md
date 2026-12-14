@@ -25,7 +25,7 @@ If absent, locate the current directives before proceeding. Load only the sectio
 | [06 Radar](workflows/06-overnight-breaking-radar.md) | Sources, buyer criteria, intel/HISTORY and queue. Load 02 for a qualifying signal. |
 | [07 Blog](workflows/07-blog.md) | Opt-in Git blog. Read the local site guide, backlog and attribution rules. Keep drafts outside the site until approved. |
 
-At the start of every scheduled brand run, check daily maintenance with `python3 tools/maintenance.py KEY` for each authorized Instagram profile. Omit KEY for Markdown-only runs. A new local day, 24h gap or failed check triggers catch-up. Report failures and warnings. Never delete unverified projects by hand.
+At the start of every scheduled brand run, check daily maintenance with `python3 tools/maintenance.py KEY` for each authorized Instagram profile. Omit KEY to skip video maintenance. For opted-in blogs inspect `blogSearch` and report consent or fetch failures per workflow 07. Never start interactive login on a schedule. A new local day, 24h gap or failed check triggers catch-up. Report failures and warnings. Never delete unverified projects by hand.
 
 For each authorized profile run `python3 tools/feedback.py plan KEY` separately and check `python3 tools/policy_engine.py breaker`. Resolve due observations before decisions. Recompute after updates. Use [recording](workflows/feedback.md#record-actual-work) when logging and [evidence](workflows/feedback.md#read-the-evidence) when grading. Keep brand data local. Use [animation](workflows/animation.md) for Reel production and [audio timing](workflows/audio.md) for every video.
 

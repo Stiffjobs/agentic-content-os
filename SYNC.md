@@ -5,7 +5,7 @@
 | 管理位置 | 範圍 |
 |---|---|
 | 共用核心 | `tools/content_core.py` 的開場分類、實驗評分、斷路器和留言判定，`tools/feedback.py` 的觀測、排序、額度和選稿，`tools/creative_learning.py` 的公式、對照研究、影片診斷和分數校準 |
-| 共用流程 | `SKILL.md`、[回饋流程](workflows/feedback.md)、`tools/maintenance.py`、`tools/rotate_logs.py` 和 `workflows/01` 至 `07`、[Git 部落格](workflows/07-blog.md) 與 `tools/blog.py`（僅在品牌設定後啟用）、[創意測試](workflows/creative-tests.md)、[動畫流程](workflows/animation.md)、`tools/opuscar.py`、[音訊流程](workflows/audio.md)、`tools/audio_timing.py` 及其共用測試。既有排程按任務讀取對應文件 |
+| 共用流程 | `SKILL.md`、[回饋流程](workflows/feedback.md)、`tools/maintenance.py`、`tools/rotate_logs.py` 和 `workflows/01` 至 `07`、[Git 部落格](workflows/07-blog.md) 與 `tools/blog.py`、`tools/blog_search.py`（僅在品牌設定後啟用）、[創意測試](workflows/creative-tests.md)、[動畫流程](workflows/animation.md)、`tools/opuscar.py`、[音訊流程](workflows/audio.md)、`tools/audio_timing.py` 及其共用測試。既有排程按任務讀取對應文件 |
 | 品牌工作區 | `tools/brand_policy.py`、平台與產品檢查、專屬工具、帳號與權限、北極星、每日策略、草稿、成效資料和排程時段 |
 
 品牌端的 CLI 保留各自的輸入格式與檢查，呼叫版本一致的共用程式。新增一個共用介面時先保持舊呼叫相容。需要改本地欄位或平台行為時，另外更新相應的品牌介面和測試。只在母版調整共用演算法與流程，勿直接改受管副本。桌面 Starter Kit 另接收模板工具與說明，保留自己的設定及資料。
@@ -37,4 +37,4 @@ python3 tools/sync_core.py installed
 
 目標登記、最後成功的雜湊與未完成寫入的復原紀錄只存在母版的 `.git/content-os/`。本機 hooks 和品牌路徑不進版本庫。換機時須重新登記和安裝 hooks。品牌端保留上次成功發行的本地檔案。每台製作機另執行一次 `python3 tools/opuscar.py install` 和 `python3 tools/audio_timing.py install`，本機共用固定版本的外部庫。影片專案與動態紀錄只存在各品牌工作區。
 
-每日維護在品牌端執行 `python3 tools/maintenance.py KEY`。KEY 限已授權的 Instagram，省略時只歸檔 Markdown。`state/maintenance.json` 記錄各項最近成功時間、筆數、清理位元組與錯誤類別。新的一天、距上次成功滿 24 小時或執行失敗時補跑。成品核對和入帳見[動畫回收流程](workflows/animation.md#回收)。
+每日維護在品牌端執行 `python3 tools/maintenance.py KEY`。KEY 限已授權的 Instagram，省略時略過影片檢查。另有啟用 Search Console 的品牌會在一般維護時依[流程 07](workflows/07-blog.md)取回搜尋摘要。`state/maintenance.json` 記錄各項最近成功時間、筆數、清理位元組與錯誤類別。新的一天、距上次成功滿 24 小時或執行失敗時補跑。成品核對和入帳見[動畫回收流程](workflows/animation.md#回收)。

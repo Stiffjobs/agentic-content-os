@@ -4,7 +4,9 @@ import argparse
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from html.parser import HTMLParser
+import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -15,6 +17,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, Request
 from zoneinfo import ZoneInfo
 
 from policy_engine import check_zero_pii
+from rotate_logs import replace
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
@@ -108,6 +111,25 @@ def article(text):
     return meta, body
 
 
+def cover_png(data):
+    try:
+        from PIL import Image
+    except ImportError:
+        raise ValueError("Install Pillow to validate covers") from None
+    with Image.open(io.BytesIO(data), formats=["PNG"]) as im:
+        require(im.width > im.height, "Use a landscape PNG cover")
+        im.verify()
+    with Image.open(io.BytesIO(data), formats=["PNG"]) as im:
+        im.load()
+        return [im.width, im.height]
+
+
+def search_command(login=False):
+    python = Path.home() / ".local/share/agentic-content-os/blog-search/bin/python"
+    require(python.is_file(), "Install the blog search environment per workflow 07")
+    return [str(python), "-B", str(ROOT / "tools/blog_search.py")] + (["--login"] if login else [])
+
+
 class Blog:
     def __init__(self, root):
         config = read(root / "config.json")
@@ -148,7 +170,14 @@ class Blog:
                 for lang in self.routes:
                     if when <= self.today and not (path.parent / f"{lang}-{days}.json").exists():
                         due.append(dict(slug=path.parent.name, locale=lang, days=days, due=str(when)))
-        return dict(metric=self.metric, drafts=pending, verifyHandoff=handoff, backlog=queue, due=due)
+        plan = dict(metric=self.metric, drafts=pending, verifyHandoff=handoff, backlog=queue, due=due)
+        if self.cfg.get("searchConsole") is True:
+            report = inside(self.state, "search.json")
+            latest = read(report) if report.exists() else {}
+            plan["search"] = (dict(status="current" if latest["asOf"] == str(self.today) else "stale",
+                                   asOf=latest["asOf"], through=latest["endDate"], pages=len(latest["pages"]))
+                              if latest else dict(status="awaitingFirstReport"))
+        return plan
 
     def verify(self, slug, lang, title=None):
         url = self.cfg["origin"] + self.routes[lang] + "/" + slug
@@ -159,6 +188,46 @@ class Blog:
         else:
             require(page and page.canonical == url and page.heading.strip() == title, f"Unverified page at {url}")
 
+    def cover(self, slug, source):
+        require(re.fullmatch(SLUG, slug) and not inside(self.content, slug).exists(), "Expected a new slug")
+        image = source.read_bytes()
+        size = cover_png(image)
+        dest = inside(self.drafts, f"{slug}/cover.png")
+        url = f"/images/blog/{slug}.png"
+        changes = []
+        for lang in self.routes:
+            path = inside(self.drafts, f"{slug}/{lang}.md")
+            old = path.read_bytes()
+            text = old.decode()
+            meta, _ = article(text)
+            require(meta.get("coverImage", "") in ("", url), "Review existing cover before replacing it")
+            head, body = text[4:].split("\n---\n", 1)
+            line = f"coverImage: '{url}'"
+            if "coverImage" in meta:
+                head = re.sub(r"^coverImage:.*$", line, head, flags=re.M)
+            else:
+                head += "\n" + line
+            changes.append((path, old, f"---\n{head}\n---\n{body}".encode()))
+        changes.insert(0, (dest, dest.read_bytes() if dest.exists() else None, image))
+        done = []
+        try:
+            for path, old, new in changes:
+                if old != new:
+                    replace(path, old, new)
+                    done.append((path, old, new))
+        except BaseException:
+            for path, old, new in reversed(done):
+                if old is None and path.read_bytes() == new:
+                    path.unlink()
+                elif old is not None:
+                    replace(path, new, old)
+            raise
+        return dict(coverImage=url, dimensions=size, sha256=sha256(image).hexdigest())
+
+    def cover_target(self, slug):
+        public = inside(self.site, self.cfg["publicDir"])
+        return inside(public, f"images/blog/{slug}.png")
+
     def check(self, slug, online=False, live=False):
         require(re.fullmatch(SLUG, slug), "Invalid slug")
         target = inside(self.content, slug)
@@ -167,12 +236,29 @@ class Blog:
                     "Slug already present. Review the existing article.")
         files, dates = {}, set()
         digest = sha256(json.dumps([str(target), self.cfg], sort_keys=True).encode())
+        draft_cover = inside(self.drafts, f"{slug}/cover.png")
+        managed = self.cfg.get("coverRequired") or draft_cover.exists()
+        if managed:
+            image = draft_cover.read_bytes()
+            cover_png(image)
+            digest.update(sha256(image).digest())
+            dest = self.cover_target(slug)
+            if live or dest.exists():
+                require(dest.read_bytes() == image, "Conflicting public cover")
+            if online and live:
+                request = Request(self.cfg["origin"] + f"/images/blog/{slug}.png",
+                                  headers={"User-Agent": "AgenticContentOS/1.0 (blog link check)"})
+                with build_opener(NoRedirect).open(request, timeout=12) as response:
+                    require(response.status == 200 and response.read(len(image) + 1) == image,
+                            "Deployed cover differs from reviewed file")
         for lang in sorted(self.routes):
             path = inside(self.drafts, f"{slug}/{lang}.md")
             text = path.read_text(encoding="utf8")
             meta, body = article(text)
             dates.add(meta["publishedAt"])
-            if meta.get("coverImage"):
+            if managed:
+                require(meta.get("coverImage") == f"/images/blog/{slug}.png", "Cover mismatch across locales")
+            elif meta.get("coverImage"):
                 image = meta["coverImage"]
                 require(image.startswith("/") and inside(self.site, self.cfg["publicDir"] + image).is_file(),
                         "Missing local cover")
@@ -209,6 +295,8 @@ class Blog:
                        cwd=self.root, check=True, stdout=sys.stderr)
         require(all(inside(self.drafts, f"{slug}/{name}").read_text() == text for name, text in files.items()),
                 "Draft changed during validation")
+        if managed:
+            files["cover.png"] = image
         return files, digest.hexdigest(), dates.pop()
 
     def stage(self, slug, approved):
@@ -219,11 +307,30 @@ class Blog:
         with tempfile.TemporaryDirectory(dir=self.content.parent) as tmp:
             batch = Path(tmp) / slug
             batch.mkdir()
+            image = files.pop("cover.png", None)
             for name, text in files.items():
                 (batch / name).write_text(text, encoding="utf8")
             target = inside(self.content, slug)
             require(not target.exists(), "Concurrent handoff")
-            batch.rename(target)
+            if image is None:
+                batch.rename(target)
+            else:
+                dest = self.cover_target(slug)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                asset = Path(tmp) / "cover.png"
+                asset.write_bytes(image)
+                created = False
+                try:
+                    if dest.exists():
+                        require(dest.read_bytes() == image, "Cover changed during handoff")
+                    else:
+                        os.link(asset, dest)
+                        created = True
+                    batch.rename(target)
+                except BaseException:
+                    if created and dest.exists() and asset.samefile(dest):
+                        dest.unlink()
+                    raise
         return dict(localHandoff=slug, deployed=False)
 
     def confirm(self, slug, published):
@@ -248,10 +355,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("plan")
-    for action in ("check", "stage", "confirm", "observe"):
+    commands.add_parser("search").add_argument("--login", action="store_true")
+    for action in ("cover", "check", "stage", "confirm", "observe"):
         cmd = commands.add_parser(action)
         cmd.add_argument("slug")
-        if action == "check":
+        if action == "cover":
+            cmd.add_argument("png", type=Path)
+        elif action == "check":
             cmd.add_argument("--online", action="store_true")
         elif action == "stage":
             cmd.add_argument("--approved-sha256", required=True)
@@ -271,6 +381,11 @@ def main():
         blog = Blog(ROOT)
         if args.action == "plan":
             result = blog.plan()
+        elif args.action == "search":
+            require(blog.cfg.get("searchConsole") is True, "Search Console is disabled")
+            sys.exit(subprocess.call(search_command(args.login)))
+        elif args.action == "cover":
+            result = blog.cover(args.slug, args.png)
         elif args.action == "check":
             _, digest, day = blog.check(args.slug, args.online)
             result = dict(slug=args.slug, sha256=digest, proposedDate=day, online=args.online)
