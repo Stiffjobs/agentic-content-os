@@ -269,3 +269,26 @@ class BlogTests(unittest.TestCase):
                 search.SearchConsole("https://example.test", login=True)
         self.assertEqual(lookup.call_count, 2)
         store.set_password.assert_not_called()
+
+    def test_daily_blog_opt_in_and_duplicate_guards(self):
+        root = self.blog.root
+        config = blog.read(root / "config.json")
+        for tier in ("L0", "L2"):
+            config["blog"]["autonomy"] = tier
+            (root / "config.json").write_text(json.dumps(config))
+            if tier == "L0":
+                with self.assertRaises(ValueError):
+                    blog.Blog(root)
+        self.blog = blog.Blog(root)
+        self.blog.today = date(2026, 1, 1)
+        self.assertEqual(self.blog.plan()["publishedToday"], [])
+        self.blog.stage("guide", self.blog.check("guide")[1])
+        with self.assertRaisesRegex(ValueError, "Reconcile"):
+            self.blog.stage("another", "unused")
+        self.public = True
+        self.blog.confirm("guide", "2026-01-01")
+        self.assertEqual(self.blog.plan()["publishedToday"], ["guide"])
+        with self.assertRaisesRegex(ValueError, "already confirmed"):
+            self.blog.stage("another", "unused")
+        self.blog.today += timedelta(days=1)
+        self.assertEqual(self.blog.plan()["publishedToday"], [])

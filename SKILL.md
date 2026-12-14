@@ -23,7 +23,7 @@ If absent, locate the current directives before proceeding. Load only the sectio
 | [04 Nightly](workflows/04-nightly-analytics-coach.md) | Due and recent actions, relevant patrol tests, scorecard and open hypotheses. |
 | [05 Review](workflows/05-cycle-review-and-calibrate.md) | METRICS, HYPOTHESES, due specs, current comparisons, attribution and calibration. |
 | [06 Radar](workflows/06-overnight-breaking-radar.md) | Sources, buyer criteria, intel/HISTORY and queue. Load 02 for a qualifying signal. |
-| [07 Blog](workflows/07-blog.md) | Opt-in Git blog. Read the local site guide, backlog and attribution rules. Keep drafts outside the site until approved. |
+| [07 Blog](workflows/07-blog.md) | Opt-in Git blog. Read the local site guide, backlog and attribution rules. Keep drafts outside the site until the blog’s own L1 or L2 release gate passes. |
 
 At the start of every scheduled brand run, check daily maintenance with `python3 tools/maintenance.py KEY` for each authorized Instagram profile. Omit KEY to skip video maintenance. For opted-in blogs inspect `blogSearch` and report consent or fetch failures per workflow 07. Never start interactive login on a schedule. A new local day, 24h gap or failed check triggers catch-up. Report failures and warnings. Never delete unverified projects by hand.
 

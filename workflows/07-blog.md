@@ -1,6 +1,6 @@
 # Workflow 07 · Git blog
 
-Use for a blog request or a review from 02/05. Only an explicit local `blog` object in config.json enables this channel. It has its own L1 approval. Social permissions never authorize a website release. The CLI has no commit, push, CMS or deploy step.
+Use for a blog request or a review from 02/05. Only an explicit local `blog` object in config.json enables this channel. Use L1 human approval unless the owner explicitly enabled L2 daily articles in this brand’s blog configuration and playbook. Social permissions never authorize a website release. The CLI has no commit, push, CMS or deploy step.
 
 ## Select a question
 
@@ -13,7 +13,8 @@ Use for a blog request or a review from 02/05. Only an explicit local `blog` obj
 - Write one `drafts/blog/SLUG/LOCALE.md` per configured route. Each uses single-line frontmatter fields `title`, `excerpt`, `publishedAt` (proposed YYYY-MM-DD in brand time), positive `wordCount`, `coverImage` (initially empty for a new cover). Use inline Markdown links to `/blog/related-slug` and the configured CTA. Check claims, translation parity, link destinations and permissions manually. Inspect any artwork. Keep internal links clean and use the brand's tracking parameters on outbound distribution.
 - When `blog.coverRequired` is true, generate one landscape PNG with the built-in imagegen tool using the brief and local style guide. Inspect the result at full size and as a thumbnail. Avoid fictional copy, numbers, account handles or identifiable people. Save the final prompt in the brief. Run `python3 tools/blog.py cover SLUG /absolute/path/to/image.png` after selection. This attaches a shared `cover.png` to the drafts and fills in `/images/blog/SLUG.png` in each translation. No site files change. Recheck the digest after any replacement. Existing brands without this flag can still reference existing public images.
 - Run `python3 tools/blog.py check SLUG` offline then `python3 tools/blog.py check SLUG --online` against the authorized public site. The online check reads localized pages and the CTA. A missing article may return 200. Require the specified missing-page heading without a canonical or a real 404 for a new slug. Resolve ambiguous results. Test both locales with the site loader in an isolated copy. Apply all applicable brand preflight gates before staging.
-- Show the exact files for approval. Only after human approval of this revision, use `python3 tools/blog.py stage SLUG --approved-sha256 DIGEST` on the proposed date. Use the digest from the reviewed check. Changes to the text, date or managed cover invalidate approval. Stage places the reviewed cover under the public image path before installing the article directory. It rolls back a newly installed image if directory handoff fails. The brief stays private. Inspect the diff and site tests. A local handoff, future date or backlog checkbox cannot establish publication. Use the site's separately authorized release process. Never retry an uncertain release blindly.
+- L1 requires human approval of the exact files. For L2 use the local release procedure in the authorized daily blog task only. First reconcile any `verifyHandoff` against the remote and live site. Skip a second release if `publishedToday` is populated or another article already occupies today's slot. For a new article check the remote branch, competing drafts, site loader and rendered cover. Require the same fact, copy and link checks as L1. Stop on ambiguous evidence.
+- Hand off using `python3 tools/blog.py stage SLUG --approved-sha256 DIGEST` on the proposed date, directly for L1 or through the brand release command for L2. Use the digest from the reviewed check. Changes to the text, date or managed cover invalidate approval. Stage places the reviewed cover under the public image path before installing the article directory. It rolls back a newly installed image if directory handoff fails. The brief stays private. Inspect the diff and site tests. A local handoff, future date or backlog checkbox cannot establish publication. Use the site's separately authorized release process. Never retry an uncertain release blindly.
 
 ## Verify and learn
 
@@ -23,7 +24,7 @@ Use for a blog request or a review from 02/05. Only an explicit local `blog` obj
 
 ## Local configuration
 
-Set `blog` only in an enrolled brand workspace. Required keys are `autonomy` (L1), `siteRoot` (absolute local checkout), `contentDir`, `publicDir` and `backlog` (paths relative to the site), `origin` (HTTPS), `routes` (locale to blog base path), `cta` (site path) and `minRelated`. For soft 404s set `notFoundHeadings` per locale. The backlog reader selects unchecked Markdown tasks containing a backticked slug in file order. Missing configuration keeps this workflow off.
+Set `blog` only in an enrolled brand workspace. Required keys are `autonomy` (L1 or explicitly authorized L2), `siteRoot` (absolute local checkout), `contentDir`, `publicDir` and `backlog` (paths relative to the site), `origin` (HTTPS), `routes` (locale to blog base path), `cta` (site path) and `minRelated`. For soft 404s set `notFoundHeadings` per locale. The backlog reader selects unchecked Markdown tasks containing a backticked slug in file order. Missing configuration keeps this workflow off.
 
 ## Search Console on macOS
 

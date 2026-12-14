@@ -134,7 +134,7 @@ class Blog:
     def __init__(self, root):
         config = read(root / "config.json")
         self.cfg = cfg = config["blog"]
-        require(cfg["autonomy"] == "L1", "Only L1 Git handoff supported")
+        require(cfg["autonomy"] in ("L1", "L2"), "Expected explicit blog L1 or L2 authorization")
         self.today = datetime.now(ZoneInfo(config["timezone"])).date()
         self.metric = config["northStar"]["metric"]
         self.root = root
@@ -159,18 +159,22 @@ class Blog:
         topics = re.findall(r"^- \[ \] [^`\n]*`(" + SLUG + r")`", backlog, re.M)
         queue = [s for s in dict.fromkeys(topics) if s not in drafts and not (self.content / s).exists()
                  and not (self.state / s / "live.json").exists()]
-        due, handoff, pending = [], [], []
+        due, handoff, pending, published_today = [], [], [], []
         for slug in drafts:
             if not (self.state / slug / "live.json").exists():
                 (handoff if (self.content / slug).exists() else pending).append(slug)
         for path in sorted(self.state.glob("*/live.json")):
             start = date.fromisoformat(read(inside(self.state, path))["published"])
+            if start == self.today:
+                published_today.append(path.parent.name)
             for days in WINDOWS:
                 when = start + timedelta(days=days)
                 for lang in self.routes:
                     if when <= self.today and not (path.parent / f"{lang}-{days}.json").exists():
                         due.append(dict(slug=path.parent.name, locale=lang, days=days, due=str(when)))
         plan = dict(metric=self.metric, drafts=pending, verifyHandoff=handoff, backlog=queue, due=due)
+        if self.cfg["autonomy"] == "L2":
+            plan["publishedToday"] = published_today
         if self.cfg.get("searchConsole") is True:
             report = inside(self.state, "search.json")
             latest = read(report) if report.exists() else {}
@@ -300,6 +304,10 @@ class Blog:
         return files, digest.hexdigest(), dates.pop()
 
     def stage(self, slug, approved):
+        if self.cfg["autonomy"] == "L2":
+            plan = self.plan()
+            require(not plan["publishedToday"], "Daily article already confirmed")
+            require(not plan["verifyHandoff"], "Reconcile previous handoff first")
         files, digest, published = self.check(slug, online=True)
         require(approved == digest, "Approval does not match this revision")
         require(published == str(self.today), "Set the local release date and review again")
