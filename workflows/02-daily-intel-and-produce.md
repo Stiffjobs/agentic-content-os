@@ -24,6 +24,7 @@ Step 2 — Multi-Source Signal Gathering, Wallet Test & 20-Point Scoring:
 - **Target-Buyer Wallet Test (Hard Reject):** Immediately discard off-ICP tech/industry gossip that our primary buyers in `PLAYBOOK.md` do not lose money or sleep over.
 - Deduplicate every candidate against `intel/HISTORY.md` (including anything shipped earlier today by Workflow 06; no repeat topic/angle within 21 days) and `GRAVEYARD.md` (no active cooldown tactics).
 - Score top 5 surviving signals on the 20-point rubric (Followability + Timeliness + Persona Fit + Natural Conversion Bridge) and write `intel/daily/YYYY-MM-DD-signals.md`.
+- For a configured blog, use workflow 07 to match a recurring buyer question to an existing article or backlog gap. Consider confirmed articles for social reuse. Stay within this run’s scope.
 
 Step 3. Choose one test and run the tournament
 - Use `topicSignals` to break ties between eligible signals. Check the underlying questions for buyer intent. A successful reply supplies a hypothesis for a post. Require actual post evidence before promoting a hook or format.

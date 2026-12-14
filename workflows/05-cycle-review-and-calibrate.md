@@ -15,6 +15,7 @@ Check [the production pause](04-nightly-analytics-coach.md#breaker) before queue
 Step 1 — Funnel & Attribution Snapshot (Zero PII):
 - Snapshot 7d/30d North-Star metrics, funnel cohort conversion rates, and per-campaign UTM attribution into `snapshots/YYYY-MM-DD.json` (zero emails/IDs).
 - Update `METRICS.md` and `state/arms.json` (`northStar.baseline`, `goal.currentNewConversions`, `funnelBottlenecks`).
+- When blog is configured, run `python3 tools/blog.py plan` and review due 7/30/90-day cohorts per workflow 07, separately from social grading.
 
 Step 2 — Grade All Due Experiments (`policy_engine.py`):
 - For each experiment in `state/arms.json` still running whose `reviewDate <= today`:

@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Opt-in Git blog workflow. Only stage writes site files. Never commits or deploys."""
+import argparse
+from datetime import date, datetime, timedelta
+from hashlib import sha256
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from urllib.error import HTTPError
+from urllib.request import build_opener, HTTPRedirectHandler, Request
+from zoneinfo import ZoneInfo
+
+from policy_engine import check_zero_pii
+
+ROOT = Path(__file__).resolve().parents[1]
+SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+WINDOWS = (7, 30, 90)
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def inside(root, name):
+    path = root / name
+    require(path.resolve() == path and path.is_relative_to(root) and path != root,
+            "Unsafe path or symlink")
+    return path
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf8"))
+
+
+def record(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        require(read(path) == data, "Conflicting observation. Reconcile the original first.")
+        return
+    with path.open("x", encoding="utf8") as f:
+        json.dump(data, f, sort_keys=True)
+        f.write("\n")
+
+
+class Page(HTMLParser):
+    """A missing post can return HTTP 200 with a localized not-found heading."""
+    canonical = None
+    heading = ""
+    in_heading = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "h1":
+            self.in_heading = True
+        if tag == "link" and dict(attrs).get("rel") == "canonical":
+            self.canonical = dict(attrs).get("href")
+
+    def handle_endtag(self, tag):
+        if tag == "h1":
+            self.in_heading = False
+
+    def handle_data(self, data):
+        if self.in_heading:
+            self.heading += data
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def fetch(url):
+    page = Page()
+    try:
+        request = Request(url, headers={"User-Agent": "AgenticContentOS/1.0 (blog link check)"})
+        with build_opener(NoRedirect).open(request, timeout=12) as response:
+            require(response.status == 200, f"Unexpected HTTP status at {url}")
+            page.feed(response.read().decode())
+    except HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+    return page
+
+
+def article(text):
+    check_zero_pii(text, "blog copy")
+    match = re.fullmatch(r"---\n(.+?)\n---\n(.+)", text, re.S)
+    require(match, "Missing frontmatter or body")
+    meta = {}
+    for line in match[1].splitlines():
+        key, sep, value = line.partition(":")
+        require(sep and key not in meta, "Invalid or duplicate metadata key")
+        value = value.strip()
+        if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+            value = value[1:-1]
+        meta[key] = value
+    for key in ("title", "excerpt", "publishedAt", "wordCount"):
+        require(meta.get(key, "").strip(), f"Missing {key}")
+    require(date.fromisoformat(meta["publishedAt"]).isoformat() == meta["publishedAt"], "Use YYYY-MM-DD")
+    require(re.fullmatch("[1-9][0-9]*", meta["wordCount"]), "Invalid wordCount")
+    body = match[2]
+    require(re.search(r"^## \S", body, re.M), "Missing section heading")
+    return meta, body
+
+
+class Blog:
+    def __init__(self, root):
+        config = read(root / "config.json")
+        self.cfg = cfg = config["blog"]
+        require(cfg["autonomy"] == "L1", "Only L1 Git handoff supported")
+        self.today = datetime.now(ZoneInfo(config["timezone"])).date()
+        self.metric = config["northStar"]["metric"]
+        self.root = root
+        site = Path(cfg["siteRoot"]).expanduser()
+        require(site.is_absolute(), "Use an absolute local site path")
+        self.site = site.resolve(strict=True)
+        require(not self.site.is_relative_to(root / "drafts"), "Keep the site outside drafts")
+        self.content = inside(self.site, cfg["contentDir"])
+        require(self.content.is_dir(), "Missing blog content directory")
+        self.drafts = inside(root, "drafts/blog")
+        self.state = inside(root, "state/blog")
+        require(not self.drafts.is_relative_to(self.content), "Drafts would enter the site build")
+        self.routes = cfg["routes"]
+        require(re.fullmatch(r"(/[a-z0-9-]+)+", cfg["cta"]), "Invalid CTA path")
+        require(self.routes and re.fullmatch(r"https://[a-zA-Z0-9.-]+", cfg["origin"]), "Invalid site")
+        for lang, route in self.routes.items():
+            require(re.fullmatch(SLUG, lang) and re.fullmatch(r"(/[a-z0-9-]+)+", route), "Invalid route")
+
+    def plan(self):
+        drafts = sorted(p.name for p in self.drafts.glob("*") if p.is_dir() and re.fullmatch(SLUG, p.name))
+        backlog = inside(self.site, self.cfg["backlog"]).read_text()
+        topics = re.findall(r"^- \[ \] [^`\n]*`(" + SLUG + r")`", backlog, re.M)
+        queue = [s for s in dict.fromkeys(topics) if s not in drafts and not (self.content / s).exists()
+                 and not (self.state / s / "live.json").exists()]
+        due, handoff, pending = [], [], []
+        for slug in drafts:
+            if not (self.state / slug / "live.json").exists():
+                (handoff if (self.content / slug).exists() else pending).append(slug)
+        for path in sorted(self.state.glob("*/live.json")):
+            start = date.fromisoformat(read(inside(self.state, path))["published"])
+            for days in WINDOWS:
+                when = start + timedelta(days=days)
+                for lang in self.routes:
+                    if when <= self.today and not (path.parent / f"{lang}-{days}.json").exists():
+                        due.append(dict(slug=path.parent.name, locale=lang, days=days, due=str(when)))
+        return dict(metric=self.metric, drafts=pending, verifyHandoff=handoff, backlog=queue, due=due)
+
+    def verify(self, slug, lang, title=None):
+        url = self.cfg["origin"] + self.routes[lang] + "/" + slug
+        page = fetch(url)
+        if title is None:
+            require(page is None or (not page.canonical and page.heading.strip() == self.cfg.get(
+                "notFoundHeadings", {}).get(lang, None)), f"Existing or ambiguous page at {url}")
+        else:
+            require(page and page.canonical == url and page.heading.strip() == title, f"Unverified page at {url}")
+
+    def check(self, slug, online=False, live=False):
+        require(re.fullmatch(SLUG, slug), "Invalid slug")
+        target = inside(self.content, slug)
+        if not live:
+            require(not target.exists() and not inside(self.state, slug + "/live.json").exists(),
+                    "Slug already present. Review the existing article.")
+        files, dates = {}, set()
+        digest = sha256(json.dumps([str(target), self.cfg], sort_keys=True).encode())
+        for lang in sorted(self.routes):
+            path = inside(self.drafts, f"{slug}/{lang}.md")
+            text = path.read_text(encoding="utf8")
+            meta, body = article(text)
+            dates.add(meta["publishedAt"])
+            if meta.get("coverImage"):
+                image = meta["coverImage"]
+                require(image.startswith("/") and inside(self.site, self.cfg["publicDir"] + image).is_file(),
+                        "Missing local cover")
+            links = set(re.findall(r"\]\(([^)]+)\)", body))
+            related = {v[6:] for v in links if v.startswith("/blog/")}
+            require(len(related) >= self.cfg["minRelated"] and slug not in related, "Check related posts")
+            require(self.cfg["cta"] in links, "Missing CTA")
+            require(links == {self.cfg["cta"]} | {"/blog/" + x for x in related},
+                    "Only verified related articles and the configured CTA are supported")
+            for other in related:
+                require(re.fullmatch(SLUG, other), "Invalid related slug")
+                for locale in self.routes:
+                    require(inside(self.content, f"{other}/{locale}.md").is_file(), "Incomplete related post")
+                if online:
+                    raw = inside(self.content, f"{other}/{lang}.md").read_text()
+                    title = re.search(r"^title: (.+)$", raw, re.M)
+                    require(title, "Missing related title")
+                    self.verify(other, lang, title[1].strip().strip("\"'"))
+            if live:
+                require(inside(target, path.name).read_text() == text, "Local handoff differs from draft")
+            if online:
+                self.verify(slug, lang, meta["title"] if live else None)
+            files[path.name] = text
+            digest.update(path.name.encode() + b"\0" + text.encode() + b"\0")
+        require(len(dates) == 1, "Mismatched publication dates")
+        if online:
+            page = fetch(self.cfg["origin"] + self.cfg["cta"])
+            require(page and page.heading.strip() and
+                    page.heading.strip() not in self.cfg.get("notFoundHeadings", {}).values(), "CTA unavailable")
+        lint = next((self.root / "tools" / n for n in ("lint_copy.py", "check_traditional.py")
+                     if (self.root / "tools" / n).exists()), None)
+        require(lint, "Missing local copy gate")
+        subprocess.run([sys.executable, str(lint), *(self.drafts / slug / n for n in files)],
+                       cwd=self.root, check=True, stdout=sys.stderr)
+        require(all(inside(self.drafts, f"{slug}/{name}").read_text() == text for name, text in files.items()),
+                "Draft changed during validation")
+        return files, digest.hexdigest(), dates.pop()
+
+    def stage(self, slug, approved):
+        files, digest, published = self.check(slug, online=True)
+        require(approved == digest, "Approval does not match this revision")
+        require(published == str(self.today), "Set the local release date and review again")
+        # Build outside the site's Markdown glob. Rename the complete directory together.
+        with tempfile.TemporaryDirectory(dir=self.content.parent) as tmp:
+            batch = Path(tmp) / slug
+            batch.mkdir()
+            for name, text in files.items():
+                (batch / name).write_text(text, encoding="utf8")
+            target = inside(self.content, slug)
+            require(not target.exists(), "Concurrent handoff")
+            batch.rename(target)
+        return dict(localHandoff=slug, deployed=False)
+
+    def confirm(self, slug, published):
+        _, digest, _ = self.check(slug, online=True, live=True)
+        actual = date.fromisoformat(published)
+        require(str(actual) == published and actual <= self.today, "Use the actual release date (YYYY-MM-DD)")
+        record(inside(self.state, slug + "/live.json"), dict(published=published, sha256=digest))
+        return dict(confirmed=slug, published=published)
+
+    def observe(self, slug, lang, days, values):
+        require(re.fullmatch(SLUG, slug) and lang in self.routes and days in WINDOWS, "Invalid cohort")
+        start = date.fromisoformat(read(inside(self.state, slug + "/live.json"))["published"])
+        require(start + timedelta(days=days) <= self.today, "Window still open")
+        keys = {"impressions", "clicks", "visitors", "activations", "trials", "paid"}
+        require(isinstance(values, dict) and values and values.keys() <= keys and
+                all(type(v) is int and v >= 0 for v in values.values()), "Use aggregate counts only")
+        record(inside(self.state, f"{slug}/{lang}-{days}.json"), values)
+        return dict(slug=slug, locale=lang, days=days, counts=values)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("plan")
+    for action in ("check", "stage", "confirm", "observe"):
+        cmd = commands.add_parser(action)
+        cmd.add_argument("slug")
+        if action == "check":
+            cmd.add_argument("--online", action="store_true")
+        elif action == "stage":
+            cmd.add_argument("--approved-sha256", required=True)
+        elif action == "confirm":
+            cmd.add_argument("--published", required=True)
+        else:
+            cmd.add_argument("locale")
+            cmd.add_argument("days", type=int, choices=WINDOWS)
+            cmd.add_argument("counts", type=json.loads)
+    args = parser.parse_args()
+    if "blog" not in read(ROOT / "config.json"):
+        if args.action == "plan":
+            print('{"enabled": false}')
+            return
+        parser.error("Blog is disabled")
+    try:
+        blog = Blog(ROOT)
+        if args.action == "plan":
+            result = blog.plan()
+        elif args.action == "check":
+            _, digest, day = blog.check(args.slug, args.online)
+            result = dict(slug=args.slug, sha256=digest, proposedDate=day, online=args.online)
+        elif args.action == "stage":
+            result = blog.stage(args.slug, args.approved_sha256)
+        elif args.action == "confirm":
+            result = blog.confirm(args.slug, args.published)
+        else:
+            result = blog.observe(args.slug, args.locale, args.days, args.counts)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as err:
+        parser.error(str(err))
+
+
+if __name__ == "__main__":
+    main()
