@@ -296,6 +296,7 @@
     "empiricalRules": [
       "Match the opening hook family to the story scenario (news_shock for launches, contrarian_truth for myths, proof_number for teardowns, pain_question for workflows, imperative_stop ONLY for imminent costly mistakes) and penalize monotonous formulaic openers.",
       "Prefer concrete, pain-first or contrarian hooks backed by real numbers/artifacts over self-centric product announcements.",
+      "Penalize internal QA/admin micro-tips, >2-prerequisite edge cases, and narrow feature tips that lack clear brand-growth, revenue/cost-saving, time-saving, or urgent buyer-pain stakes.",
       "Prefer stealable utility/freebies (checklists, scripts, workflows, kits) over generic feature tours or pricing walls.",
       "On Threads, penalize external URLs in Root/Reply 1 and penalize video product announcements.",
       "On Instagram organic, penalize silent reels, overly long (>65s) feature tours, and organic static carousels."
@@ -316,6 +317,11 @@
       {
         "name": "global_ai_social_drops",
         "query": "Anthropic OR OpenAI OR Meta OR Threads OR Instagram algorithm OR rollout OR API when:1d",
+        "locale": "hl=en-US&gl=US&ceid=US:en"
+      },
+      {
+        "name": "buyer_pain_and_platform_friction",
+        "query": "(Instagram OR Threads OR AI agent OR social media) (banned OR suspended OR pricing OR reach drop OR rate limit) when:1d",
         "locale": "hl=en-US&gl=US&ceid=US:en"
       }
     ]

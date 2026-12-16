@@ -2,6 +2,8 @@
 
 Run at L0. Use [04 context](../SKILL.md) and [recording rules](feedback.md#record-actual-work). Do not publish.
 
+> **Cadence note (anti-bloat):** Standalone nightly execution is optional on low-volume accounts (1–2 posts/day). Low-volume brands can pause daily Workflow 04, run lightweight 24h/48h reconciliation and video cleanup at the start of Workflow 02, and reserve deep conversion/calibration reviews for twice-weekly Workflow 05.
+
 ## 1. Reconcile every confirmed action
 
 - Run `python3 tools/feedback.py plan KEY` per active profile. Query recent posts, sent replies, incoming comments and delivery failures. Check the last 72 hours plus older pending items. Match by original timestamp and type against native history. Backfill confirmed sends that missed recording, including scheduled posts and approved replies. If the match is ambiguous, flag it and leave it pending.
