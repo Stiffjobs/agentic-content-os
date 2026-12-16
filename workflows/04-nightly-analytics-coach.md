@@ -33,11 +33,13 @@ Keep the 12-hour distribution check. Diagnose timing, reach, posting frequency a
 | Late cold replies go quiet or earn complaints | Use the new ceiling. Review negative responses before resuming. Keep support separate. |
 | Low reach after 12 hours | Test timing or spacing. Leave the hook ungraded when exposure is too low. |
 | Adequate exposure, no external action, repeated openings or wrong buyer | Change the opening, or discard the off-buyer topic. Hold the other factors steady. |
+| Hollow engagement (`check_topic_pull`: exposed post with likes only, zero saves/shares/replies/DMs) | Treat passive likes as zero pull. Diagnose topic breadth and reader payoff rather than blaming only the opener. |
+| Two consecutive exposed posts with zero pull (`switch_topic_strategy`) | Pivot topic/angle/scenario immediately in `HOOK_LAB.md` active directives and shelve unscheduled drafts in the failing narrow track. Never wait for midterm review or force weak posts to finish an experiment grid. |
 | Replies without a next step or no follower growth for 48 hours | Check the audience, offer and conversion path. Test one bottleneck. |
 
 ## 3. Recheck yesterday's decision
 
-Run `plan KEY --rank` on yesterday's control and challenger with the newly matured results. Compare actual denominators, qualified actions, measured conversions and negatives. Record one verdict per test in the local decision log. Keep collecting if exposure, independent days or attribution are missing. If the challenger repeatedly loses on comparable opportunities, restore the control and choose a different single change. If both lose, test a new audience need. A bad outcome requires a diagnosis. A single weak observation cannot justify a permanent ban.
+Run `plan KEY --rank` on yesterday's control and challenger with the newly matured results. Compare actual denominators, qualified actions, measured conversions and negatives. Record one verdict per test in the local decision log. Keep collecting if exposure, independent days or attribution are missing. If `plan KEY` raises `switch_topic_strategy`, pivot the next unscheduled slot to a broader high-pull topic/scenario immediately and shelve unscheduled drafts from the failing track instead of waiting for `minTrials` or the next scheduled review. If the challenger repeatedly loses on comparable opportunities, restore the control and choose a different single change. If both lose, test a new audience need. A bad outcome requires a diagnosis. A single weak observation cannot justify a permanent ban.
 
 Rewrite the current row per profile and activity in `HOOK_LAB.md` active directives. Include the evidence, one change, what stays fixed, review time and rollback condition. Update the breaker status. Keep unresolved tests across sessions. Record confirmed recurring failures in `GRAVEYARD.md` with scope, expiry and the condition for reopening. Review the live queue for conflicts and pass changes to workflow 02.
 

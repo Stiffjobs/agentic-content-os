@@ -1113,8 +1113,10 @@ def cmd_calibrate(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
                         })
 
         det_acc = round(100.0 * b_det_ok / b_pairs, 1)
-        print(f"  Deterministic Pairwise Accuracy: {b_det_ok}/{b_pairs} ({det_acc}%)")
-        entry: dict[str, Any] = {"pairs": b_pairs, "detCorrect": b_det_ok, "detAccuracyPct": det_acc}
+        b_drift = b_pairs >= 4 and det_acc < target_pct
+        b_flag = f" -- DRIFT DETECTED (<{target_pct:.0f}%)" if b_drift else ""
+        print(f"  Deterministic Pairwise Accuracy: {b_det_ok}/{b_pairs} ({det_acc}%){b_flag}")
+        entry: dict[str, Any] = {"pairs": b_pairs, "detCorrect": b_det_ok, "detAccuracyPct": det_acc, "drift": b_drift}
         if args.llm_judge:
             llm_acc = round(100.0 * b_llm_ok / b_pairs, 1)
             print(f"  Blind LLM Judge Accuracy: {b_llm_ok}/{b_pairs} ({llm_acc}%, ties={b_llm_ties})")
@@ -1122,8 +1124,15 @@ def cmd_calibrate(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
         per_bucket_summary[b] = entry
 
     overall_det = round(100.0 * det_correct / max(1, det_total), 1)
+    drifted_buckets = [b for b, info in per_bucket_summary.items() if info.get("drift")]
     print("\n=== OVERALL CALIBRATION ===")
-    status_label = f"CALIBRATED (>={target_pct:.0f}%)" if overall_det >= target_pct else f"DRIFT DETECTED (<{target_pct:.0f}%)"
+    if overall_det < target_pct:
+        status_label = f"DRIFT DETECTED (<{target_pct:.0f}%)"
+    elif drifted_buckets:
+        drift_str = ", ".join(f"{b}={per_bucket_summary[b]['detAccuracyPct']}%" for b in drifted_buckets)
+        status_label = f"BUCKET DRIFT DETECTED ({drift_str} < {target_pct:.0f}%)"
+    else:
+        status_label = f"CALIBRATED (>={target_pct:.0f}%)"
     print(f"  Deterministic Scorer: {det_correct}/{det_total} ({overall_det}%) -- {status_label}")
     for e in det_errors:
         print(f"    - [{e['bucket']}] HIT {e['hit']} ({e['hitScore']}) vs FLOP {e['flop']} ({e['flopScore']})")
@@ -1140,6 +1149,7 @@ def cmd_calibrate(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
             "platformScope": args.platform,
             "detPairs": det_total,
             "detAccuracyPct": overall_det,
+            "driftedBuckets": drifted_buckets,
             "llmJudgeUsed": bool(args.llm_judge),
             "llmAccuracyPct": overall_llm,
             "buckets": per_bucket_summary,
@@ -1148,7 +1158,7 @@ def cmd_calibrate(args: argparse.Namespace, cfg: dict[str, Any]) -> int:
         save_gold(data, gold_path)
         print(f"  Saved calibration snapshot to {gold_path}")
 
-    return 0 if overall_det >= target_pct else 1
+    return 0 if overall_det >= target_pct and not drifted_buckets else 1
 
 
 def cmd_tournament(args: argparse.Namespace, cfg: dict[str, Any]) -> int:

@@ -37,7 +37,7 @@ Step 3 — Real-to-Sim Creative Simulator Drift Check (`eval_creative.py calibra
 - Run:
   `python3 tools/eval_creative.py calibrate [--llm-judge] --write`
 - Inspect deterministic and (if enabled) blind LLM judge pairwise accuracy across all `HIT x FLOP` pairs in `state/creative_eval_gold.json`.
-- **If accuracy < 80% (DRIFT DETECTED):**
+- **If overall OR any platform bucket (`>= 4` pairs) accuracy < 80% (`DRIFT DETECTED` / `BUCKET DRIFT DETECTED`):** Never let a high-scoring platform hide drift on another platform.
   1. Read every misclassified `HIT vs FLOP` pair carefully.
   2. Diagnose what changed in real audience response (e.g., a previously winning format fatigued, or a new visual/topic pattern broke out).
   3. **Anti-Overfit Rule:** NEVER hard-code single-post regex hacks just to push calibration above 80%. Only adjust general structural rules in `config.json` / `tools/eval_creative.py`, and remember deterministic text scores cannot see visual cover quality or topic breadth (pair with `--llm-judge` and visual PNG inspection).

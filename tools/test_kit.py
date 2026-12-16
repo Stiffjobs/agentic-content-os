@@ -59,6 +59,25 @@ class TestAgenticContentOS(unittest.TestCase):
         rc = eval_creative.main(["calibrate", "--gold", str(KIT_ROOT / "state" / "creative_eval_gold.json")])
         self.assertEqual(rc, 0)
 
+    def test_calibrate_detects_single_platform_bucket_drift_even_when_overall_passes(self) -> None:
+        base = json.loads((KIT_ROOT / "state" / "creative_eval_gold.json").read_text(encoding="utf-8"))
+        th_hit = next(i for i in base["items"] if i["platform"] == "threads" and i["verdict"] == "HIT")
+        th_flop = next(i for i in base["items"] if i["platform"] == "threads" and i["verdict"] == "FLOP")
+        ig_hit = next(i for i in base["items"] if i["platform"] != "threads" and i["verdict"] == "HIT")
+        ig_flop = next(i for i in base["items"] if i["platform"] != "threads" and i["verdict"] == "FLOP")
+        items = (
+            [dict(th_hit, id=f"th_h_{n}") for n in range(5)]
+            + [dict(th_flop, id=f"th_f_{n}") for n in range(4)]
+            # Invert IG verdicts so IG scores 0/4 (0%) while overall is 20/24 (83.3% >= 80%).
+            + [dict(ig_flop, id=f"ig_h_{n}", verdict="HIT") for n in range(2)]
+            + [dict(ig_hit, id=f"ig_f_{n}", verdict="FLOP") for n in range(2)]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            gold_path = Path(tmp) / "gold.json"
+            gold_path.write_text(json.dumps({"items": items}), encoding="utf-8")
+            rc = eval_creative.main(["calibrate", "--gold", str(gold_path)])
+            self.assertEqual(rc, 1)
+
     def test_policy_engine_small_n_guard_and_graveyard_cooldown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)

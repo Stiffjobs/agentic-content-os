@@ -415,3 +415,51 @@ class FeedbackReplay(unittest.TestCase):
         self.assertEqual(result["next"]["hook"], "pain_question")
         story = self.cli("plan", [dict(o, scenario="story") for o in options], "--rank")["test"]
         self.assertEqual(story["mode"], "probe")
+
+    def test_hollow_engagement_and_consecutive_zero_pull_trigger_strategy_switch(self):
+        reel = dict(POST, format="voiced_reel", presentation="steps")
+        first = dict(reel, at=stamp(8))
+        second = dict(reel, at=stamp(7))
+        self.cli(
+            "record",
+            [
+                first,
+                outcome(first, hours=24, views=123, likes=0, shares=0, saves=0),
+                second,
+                outcome(second, hours=24, views=142, likes=1, shares=0, saves=0),
+            ],
+            profile="ig_main",
+        )
+        warnings = self.cli(profile="ig_main")["warnings"]
+        actions = {w["action"] for w in warnings}
+        self.assertEqual(actions, {"test_new_opener", "check_topic_pull", "switch_topic_strategy"})
+        pivot = next(w for w in warnings if w["action"] == "switch_topic_strategy")
+        self.assertEqual(pivot["streak"], 2)
+
+        # Missing pull counters never fabricate zeros and reset the streak.
+        third = dict(reel, at=stamp(6))
+        self.cli("record", [third, outcome(third, hours=24, views=150, likes=1)], profile="ig_main")
+        self.assertNotIn("switch_topic_strategy", {w["action"] for w in self.cli(profile="ig_main")["warnings"]})
+
+        # Two fresh zero-pull posts re-trigger, and a real save clears the pivot warning.
+        fourth = dict(reel, at=stamp(5))
+        fifth = dict(reel, at=stamp(4))
+        self.cli(
+            "record",
+            [
+                fourth,
+                outcome(fourth, hours=24, views=110, likes=2, shares=0, saves=0),
+                fifth,
+                outcome(fifth, hours=24, views=120, likes=1, shares=0, saves=0),
+            ],
+            profile="ig_main",
+        )
+        self.assertIn("switch_topic_strategy", {w["action"] for w in self.cli(profile="ig_main")["warnings"]})
+
+        sixth = dict(reel, at=stamp(3))
+        self.cli(
+            "record",
+            [sixth, outcome(sixth, hours=24, views=500, likes=10, shares=2, saves=8)],
+            profile="ig_main",
+        )
+        self.assertNotIn("switch_topic_strategy", {w["action"] for w in self.cli(profile="ig_main")["warnings"]})
